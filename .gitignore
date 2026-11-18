@@ -37,3 +37,6 @@ build/
 
 ### Local secrets ###
 .env
+
+# Local planning notes, never committed
+Hypeman-Launch-Plan.md
