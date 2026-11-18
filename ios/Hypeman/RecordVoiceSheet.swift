@@ -2,7 +2,7 @@ import HypemanKit
 import OSLog
 import SwiftUI
 
-/// The user's own voice (MV-05, Pro): a recording for any of the four moments, each up to 10 seconds with its line. Moments
+/// The user's own voice (MV-05): a recording for any of the four moments, each up to 10 seconds with its line. Moments
 /// left empty fall back to the default pack (MV-04). Saving makes it the default voice.
 struct RecordVoiceSheet: View {
     @Environment(\.dismiss) private var dismiss
