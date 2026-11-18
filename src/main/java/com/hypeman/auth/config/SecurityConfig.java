@@ -78,6 +78,8 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/v1/packs").permitAll()
                         .requestMatchers(HttpMethod.POST, "/v1/app-store/notifications").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
+                        // The admin page itself; everything it does goes through /v1/admin/** and needs the admin token.
+                        .requestMatchers(HttpMethod.GET, "/admin/**").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults()).authenticationEntryPoint(unauthorized))
                 .exceptionHandling(errors -> errors
