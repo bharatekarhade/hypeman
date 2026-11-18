@@ -169,6 +169,13 @@ class AdminPackControllerTests {
     }
 
     @Test
+    void theAdminPageLoadsWithoutAToken() throws Exception {
+        assertThat(mvc.get().uri("/admin/index.html").exchange().getResponse().getStatus())
+                .isNotEqualTo(HttpStatus.UNAUTHORIZED.value());
+        assertError(mvc.post().uri("/admin/index.html").exchange(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+    }
+
+    @Test
     void theAdminTokenDoesNotSignIntoUserEndpoints() throws Exception {
         assertError(mvc.get().uri("/v1/me").header(HttpHeaders.AUTHORIZATION, bearer()).exchange(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
     }
