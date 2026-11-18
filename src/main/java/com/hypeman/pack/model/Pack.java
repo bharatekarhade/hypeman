@@ -62,7 +62,7 @@ public class Pack {
         return pack;
     }
 
-    /** Sells the pack as this App Store product, on its own or with Pro. */
+    /** Sells the pack as this App Store product. */
     public Pack sellAs(String productId) {
         this.productId = productId;
         this.isFree = false;
