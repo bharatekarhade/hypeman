@@ -349,7 +349,7 @@ struct VoiceRow: View {
     }
 }
 
-/// The voice for one goal (GL-08, Pro). Picking the default makes the goal follow it.
+/// The voice for one goal (GL-08). Picking the default makes the goal follow it.
 struct VoicePickerSheet: View {
     let goal: Goal
     @Environment(\.dismiss) private var dismiss
