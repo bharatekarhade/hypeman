@@ -12,7 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
@@ -27,12 +27,14 @@ class ClipTranscoderTests {
     private final JsonMapper json = JsonMapper.builder().build();
     private final ClipTranscoder transcoder = new ClipTranscoder(json);
 
+    private static final boolean FFMPEG = installed("ffmpeg") && installed("ffprobe");
+
     @TempDir
     Path dir;
 
-    @BeforeAll
-    static void needsFfmpeg() {
-        assumeTrue(installed("ffmpeg") && installed("ffprobe"), "ffmpeg isn't installed");
+    @BeforeEach
+    void needsFfmpeg() {
+        assumeTrue(FFMPEG, "ffmpeg and ffprobe aren't installed (brew install ffmpeg)");
     }
 
     @Test
