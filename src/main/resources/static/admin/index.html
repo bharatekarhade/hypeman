@@ -50,6 +50,21 @@ label { font-weight: 700; }
 input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--ground); }
 
 .narrow { max-width: 420px; }
+.title-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; min-width: 720px; border-collapse: collapse; }
+th { padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: left; color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+td { padding: 14px 8px; border-bottom: 1px solid var(--line); }
+tbody tr:last-child td { border-bottom: 0; }
+td.title { font-weight: 700; }
+th.number, td.number { text-align: right; font-variant-numeric: tabular-nums; }
+
+.chip { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .04em; border: 1px solid var(--line); white-space: nowrap; }
+.chip.PUBLISHED { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.chip.IN_REVIEW { border-color: var(--ink); }
+.chip.REJECTED, .chip.REMOVED { border-color: var(--bad); color: var(--bad); }
+.bad { color: var(--bad); }
 form.card { display: flex; flex-direction: column; gap: 12px; }
 
 @media (max-width: 640px) {
@@ -80,7 +95,26 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
     </section>
 
     <section id="packs-screen" hidden>
-        <h1>Packs</h1>
+        <div class="title-row">
+            <h1>Packs</h1>
+            <button id="refresh" class="quiet" type="button">Refresh</button>
+        </div>
+        <div class="card">
+            <div class="scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Title</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Clips ready</th>
+                            <th scope="col">Type</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pack-rows"></tbody>
+                </table>
+            </div>
+            <p id="no-packs" class="muted" hidden>No packs yet.</p>
+        </div>
     </section>
 </main>
 <script>
@@ -207,15 +241,72 @@ signOutButton.addEventListener('click', () => {
 
 // ---- packs screen ----
 
+const ROLES = ['START', 'REMINDER', 'NAG', 'CONGRATS'];
+const STATUS_LABELS = {
+    DRAFT: 'Draft',
+    IN_REVIEW: 'In review',
+    PUBLISHED: 'Live',
+    REJECTED: 'Rejected',
+    REMOVED: 'Removed',
+};
+
+const packRows = document.getElementById('pack-rows');
+const noPacks = document.getElementById('no-packs');
+
+/** A table cell holding text; server text never goes in as HTML. */
+function cell(text, className) {
+    const td = document.createElement('td');
+    if (className) td.className = className;
+    td.textContent = text;
+    return td;
+}
+
+/** "3 / 4", plus any clip still processing or failed, so a stuck upload shows. */
+function clipsSummary(clips) {
+    const count = status => clips.filter(clip => clip.status === status).length;
+    const parts = [`${count('READY')} / ${ROLES.length}`];
+    if (count('PROCESSING') + count('UPLOADING')) parts.push(`${count('PROCESSING') + count('UPLOADING')} processing`);
+    if (count('FAILED')) parts.push(`${count('FAILED')} failed`);
+    return parts.join(' · ');
+}
+
+function packRow(pack) {
+    const row = document.createElement('tr');
+    row.append(cell(pack.title, 'title'));
+
+    const status = document.createElement('td');
+    const chip = document.createElement('span');
+    chip.className = 'chip ' + pack.status;
+    chip.textContent = STATUS_LABELS[pack.status] ?? pack.status;
+    status.append(chip);
+    row.append(status);
+
+    const failed = pack.clips.some(clip => clip.status === 'FAILED');
+    row.append(cell(clipsSummary(pack.clips), failed ? 'bad' : ''));
+    row.append(cell(pack.isFree ? 'Free' : `Paid · ${pack.productId}`));
+    return row;
+}
+
+function renderPacks(packs) {
+    packRows.replaceChildren(...packs.map(packRow));
+    noPacks.hidden = packs.length > 0;
+}
+
 /** Shows the packs screen; a token the server turns away lands back on the token screen. */
 async function openPacks() {
     try {
-        await api.call('GET', '/packs');
+        const packs = await api.call('GET', '/packs');
+        renderPacks(packs);
         show('packs');
     } catch (error) {
         showError(error);
     }
 }
+
+document.getElementById('refresh').addEventListener('click', () => {
+    clearError();
+    openPacks();
+});
 
 // ---- start ----
 
