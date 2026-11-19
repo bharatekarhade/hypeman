@@ -170,8 +170,9 @@ class AdminPackControllerTests {
 
     @Test
     void theAdminPageLoadsWithoutAToken() throws Exception {
-        assertThat(mvc.get().uri("/admin/index.html").exchange().getResponse().getStatus())
-                .isNotEqualTo(HttpStatus.UNAUTHORIZED.value());
+        MvcTestResult page = mvc.get().uri("/admin/index.html").exchange();
+        assertThat(page).hasStatusOk();
+        assertThat(page).contentType().isCompatibleWith(MediaType.TEXT_HTML);
         assertError(mvc.post().uri("/admin/index.html").exchange(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
     }
 
