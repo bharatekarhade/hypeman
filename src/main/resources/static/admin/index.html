@@ -309,6 +309,7 @@ const tokenForm = document.getElementById('token-form');
 const tokenInput = document.getElementById('token');
 
 function askForToken() {
+    stopPolling();
     show('token');
     tokenInput.value = '';
     tokenInput.focus();
@@ -590,7 +591,12 @@ function uploadForm(packId, role, clip) {
                 note.textContent = `Uploading… ${Math.round(share * 100)}%`;
             });
             progress.value = 1;
-            note.textContent = 'Uploaded.';
+            note.textContent = 'Uploaded. Checking the video…';
+            await api.call('POST', `/clips/${encodeURIComponent(upload.clipId)}/complete`);
+            file.value = '';
+            progress.hidden = true;
+            note.textContent = '';
+            await refreshPack(packId);
         } catch (error) {
             progress.hidden = true;
             note.textContent = '';
@@ -602,21 +608,39 @@ function uploadForm(packId, role, clip) {
     return form;
 }
 
+/** The parts of each role's card that change as its clip moves along, by role. */
+const slotParts = new Map();
+
 /** One role's card: its name, what it's for, and the clip it has, if any. Draft packs can take a new clip. */
 function slotCard(packId, role, clip, editable) {
-    const card = element('div', 'slot' + (clip?.status === 'FAILED' ? ' failed' : ''));
+    const card = element('div', 'slot');
     const top = element('div', 'top');
-    top.append(element('h2', '', role));
-    const state = clip ? CLIP_STATES[clip.status] ?? { label: clip.status, className: 'muted' } : { label: 'No clip yet', className: 'muted' };
-    top.append(element('span', 'state ' + state.className, state.label));
-    card.append(top, element('span', 'hint muted', ROLE_HINTS[role]));
-    if (clip?.caption) card.append(element('p', 'caption', `“${clip.caption}”`));
-    if (clip?.status === 'FAILED' && clip.failureReason) card.append(element('span', 'bad', clip.failureReason));
+    const state = element('span', 'state');
+    top.append(element('h2', '', role), state);
+    const caption = element('p', 'caption');
+    const failure = element('span', 'bad');
+    card.append(top, element('span', 'hint muted', ROLE_HINTS[role]), caption, failure);
     if (editable) card.append(uploadForm(packId, role, clip));
+    const parts = { card, state, caption, failure };
+    slotParts.set(role, parts);
+    fillSlot(parts, clip);
     return card;
 }
 
-function renderPack(pack) {
+/** Shows a clip's state in its card, leaving the upload form (and anything typed in it) alone. */
+function fillSlot(parts, clip) {
+    const state = clip ? CLIP_STATES[clip.status] ?? { label: clip.status, className: 'muted' } : { label: 'No clip yet', className: 'muted' };
+    parts.state.className = 'state ' + state.className;
+    parts.state.textContent = state.label;
+    parts.card.classList.toggle('failed', clip?.status === 'FAILED');
+    parts.caption.textContent = clip?.caption ? `“${clip.caption}”` : '';
+    parts.caption.hidden = !clip?.caption;
+    const reason = clip?.status === 'FAILED' ? clip.failureReason ?? 'Processing failed. Upload it again.' : '';
+    parts.failure.textContent = reason;
+    parts.failure.hidden = !reason;
+}
+
+function fillPackHead(pack) {
     document.getElementById('pack-title').textContent = pack.title;
     const status = document.getElementById('pack-status');
     status.className = 'chip ' + pack.status;
@@ -625,15 +649,69 @@ function renderPack(pack) {
     if (pack.isExplicit) meta.push('Explicit language');
     document.getElementById('pack-meta').textContent = meta.join(' · ');
     document.getElementById('pack-description').textContent = pack.description;
-    const byRole = new Map(pack.clips.map(clip => [clip.role, clip]));
+}
+
+function clipsByRole(pack) {
+    return new Map(pack.clips.map(clip => [clip.role, clip]));
+}
+
+function renderPack(pack) {
+    fillPackHead(pack);
+    const byRole = clipsByRole(pack);
     const editable = pack.status === 'DRAFT';
+    slotParts.clear();
     slotsElement.replaceChildren(...ROLES.map(role => slotCard(pack.id, role, byRole.get(role), editable)));
+}
+
+/** Updates the open pack without rebuilding its forms. */
+function updatePack(pack) {
+    fillPackHead(pack);
+    const byRole = clipsByRole(pack);
+    for (const role of ROLES) {
+        const parts = slotParts.get(role);
+        if (parts) fillSlot(parts, byRole.get(role));
+    }
+}
+
+// While a clip is processing, the open pack is fetched again every few seconds until it's READY or FAILED.
+
+const POLL_MS = 3000;
+let pollTimer = null;
+
+function isProcessing(pack) {
+    return pack.clips.some(clip => clip.status === 'PROCESSING');
+}
+
+function stopPolling() {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+}
+
+function pollWhileProcessing(pack) {
+    stopPolling();
+    if (isProcessing(pack)) pollTimer = setTimeout(() => refreshPack(pack.id), POLL_MS);
+}
+
+/** Fetches the open pack again; does nothing if the user has moved to another screen. */
+async function refreshPack(packId) {
+    stopPolling();
+    if (openPackId() !== packId) return;
+    try {
+        const pack = await api.call('GET', '/packs/' + encodeURIComponent(packId));
+        if (openPackId() !== packId) return;
+        updatePack(pack);
+        pollWhileProcessing(pack);
+    } catch (error) {
+        showError(error);
+    }
 }
 
 async function openPack(id) {
     try {
-        renderPack(await api.call('GET', '/packs/' + encodeURIComponent(id)));
+        const pack = await api.call('GET', '/packs/' + encodeURIComponent(id));
+        renderPack(pack);
         show('pack');
+        pollWhileProcessing(pack);
     } catch (error) {
         showError(error);
     }
@@ -641,11 +719,17 @@ async function openPack(id) {
 
 // ---- routing: #pack/<id> is one pack, anything else the list ----
 
+/** The id of the pack on screen, from the address, or null. */
+function openPackId() {
+    return location.hash.match(/^#pack\/([0-9a-f-]+)$/i)?.[1] ?? null;
+}
+
 async function route() {
+    stopPolling();
     if (!api.token) return askForToken();
     clearError();
-    const match = location.hash.match(/^#pack\/([0-9a-f-]+)$/i);
-    if (match) await openPack(match[1]);
+    const packId = openPackId();
+    if (packId) await openPack(packId);
     else if (location.hash === '#new') openNewPack();
     else await openPacks();
 }
