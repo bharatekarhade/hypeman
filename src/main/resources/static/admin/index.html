@@ -19,6 +19,7 @@
     --accent: #FFD400;
     --on-accent: #0E0E0C;
     --bad: #FF7A6B;
+    --good: #5BD685;
     --display: 'Anton', Impact, 'Arial Narrow', sans-serif;
     --text: 'Archivo', system-ui, -apple-system, sans-serif;
 }
@@ -65,6 +66,27 @@ th.number, td.number { text-align: right; font-variant-numeric: tabular-nums; }
 .chip.IN_REVIEW { border-color: var(--ink); }
 .chip.REJECTED, .chip.REMOVED { border-color: var(--bad); color: var(--bad); }
 .bad { color: var(--bad); }
+.good { color: var(--good); }
+
+tbody tr { cursor: pointer; }
+tbody tr:hover td { background: var(--line); }
+td.title a { text-decoration: none; }
+td.title a:hover, td.title a:focus-visible { text-decoration: underline; }
+
+.back { align-self: flex-start; font-weight: 700; text-decoration: none; color: var(--muted); }
+.back:hover { color: var(--ink); }
+.pack-head { display: flex; flex-direction: column; gap: 10px; }
+.pack-head .title-row { margin-bottom: 0; justify-content: flex-start; align-items: center; }
+.description { margin: 0; white-space: pre-wrap; }
+
+.slots { margin-top: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.slot { padding: 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.slot.failed { border: 2px solid var(--bad); }
+.slot h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 22px; text-transform: uppercase; }
+.slot .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.slot .state { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.slot .hint { font-size: 13px; }
+.slot .caption { margin: 0; font-weight: 500; }
 form.card { display: flex; flex-direction: column; gap: 12px; }
 
 @media (max-width: 640px) {
@@ -117,6 +139,19 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
             </div>
             <p id="no-packs" class="muted" hidden>No packs yet.</p>
         </div>
+    </section>
+
+    <section id="pack-screen" hidden>
+        <div class="pack-head">
+            <a class="back" href="#">← Packs</a>
+            <div class="title-row">
+                <h1 id="pack-title"></h1>
+                <span id="pack-status" class="chip"></span>
+            </div>
+            <span id="pack-meta" class="muted"></span>
+            <p id="pack-description" class="description"></p>
+        </div>
+        <div id="slots" class="slots"></div>
     </section>
 </main>
 <script>
@@ -207,6 +242,7 @@ function clearError() {
 const screens = {
     token: document.getElementById('token-screen'),
     packs: document.getElementById('packs-screen'),
+    pack: document.getElementById('pack-screen'),
 };
 const signOutButton = document.getElementById('sign-out');
 
@@ -232,7 +268,7 @@ tokenForm.addEventListener('submit', async event => {
     event.preventDefault();
     clearError();
     api.token = tokenInput.value.trim();
-    await openPacks();
+    await route();
 });
 
 signOutButton.addEventListener('click', () => {
@@ -277,7 +313,15 @@ const number = new Intl.NumberFormat('en-US');
 /** @param stats the pack's entry from /packs/downloads; a pack missing there counts as never downloaded */
 function packRow(pack, stats) {
     const row = document.createElement('tr');
-    row.append(cell(pack.title, 'title'));
+    const title = cell('', 'title');
+    const link = document.createElement('a');
+    link.href = '#pack/' + encodeURIComponent(pack.id);
+    link.textContent = pack.title;
+    title.append(link);
+    row.append(title);
+    row.addEventListener('click', event => {
+        if (event.target !== link) location.hash = link.hash;
+    });
 
     const status = document.createElement('td');
     const chip = document.createElement('span');
@@ -316,10 +360,80 @@ document.getElementById('refresh').addEventListener('click', () => {
     openPacks();
 });
 
+// ---- pack screen ----
+
+const ROLE_HINTS = {
+    START: 'Plays when they tap DO IT. Keep it 3–5 s.',
+    REMINDER: "Plays at the goal's reminder time.",
+    NAG: "Plays while the goal still isn't started.",
+    CONGRATS: 'Plays when they finish.',
+};
+const CLIP_STATES = {
+    UPLOADING: { label: 'Uploading', className: 'muted' },
+    PROCESSING: { label: 'Processing…', className: 'muted' },
+    READY: { label: '✓ Ready', className: 'good' },
+    FAILED: { label: '✕ Failed', className: 'bad' },
+};
+
+const slotsElement = document.getElementById('slots');
+
+function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
+/** One role's card: its name, what it's for, and the clip it has, if any. */
+function slotCard(role, clip) {
+    const card = element('div', 'slot' + (clip?.status === 'FAILED' ? ' failed' : ''));
+    const top = element('div', 'top');
+    top.append(element('h2', '', role));
+    const state = clip ? CLIP_STATES[clip.status] ?? { label: clip.status, className: 'muted' } : { label: 'No clip yet', className: 'muted' };
+    top.append(element('span', 'state ' + state.className, state.label));
+    card.append(top, element('span', 'hint muted', ROLE_HINTS[role]));
+    if (clip?.caption) card.append(element('p', 'caption', `“${clip.caption}”`));
+    if (clip?.status === 'FAILED' && clip.failureReason) card.append(element('span', 'bad', clip.failureReason));
+    return card;
+}
+
+function renderPack(pack) {
+    document.getElementById('pack-title').textContent = pack.title;
+    const status = document.getElementById('pack-status');
+    status.className = 'chip ' + pack.status;
+    status.textContent = STATUS_LABELS[pack.status] ?? pack.status;
+    const meta = [pack.isFree ? 'Free' : `Paid · ${pack.productId}`];
+    if (pack.isExplicit) meta.push('Explicit language');
+    document.getElementById('pack-meta').textContent = meta.join(' · ');
+    document.getElementById('pack-description').textContent = pack.description;
+    const byRole = new Map(pack.clips.map(clip => [clip.role, clip]));
+    slotsElement.replaceChildren(...ROLES.map(role => slotCard(role, byRole.get(role))));
+}
+
+async function openPack(id) {
+    try {
+        renderPack(await api.call('GET', '/packs/' + encodeURIComponent(id)));
+        show('pack');
+    } catch (error) {
+        showError(error);
+    }
+}
+
+// ---- routing: #pack/<id> is one pack, anything else the list ----
+
+async function route() {
+    if (!api.token) return askForToken();
+    clearError();
+    const match = location.hash.match(/^#pack\/([0-9a-f-]+)$/i);
+    if (match) await openPack(match[1]);
+    else await openPacks();
+}
+
+window.addEventListener('hashchange', route);
+
 // ---- start ----
 
-if (api.token) openPacks();
-else askForToken();
+route();
 </script>
 </body>
 </html>
