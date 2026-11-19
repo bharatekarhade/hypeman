@@ -99,6 +99,10 @@ td.title a:hover, td.title a:focus-visible { text-decoration: underline; }
 .slot .state { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .slot .hint { font-size: 13px; }
 .slot .caption { margin: 0; font-weight: 500; }
+.slot form { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.slot label { font-size: 13px; }
+.slot input[type=file] { height: auto; padding: 8px; }
+.slot .problem { font-size: 13px; font-weight: 500; }
 form.card { display: flex; flex-direction: column; gap: 12px; }
 
 @media (max-width: 640px) {
@@ -476,8 +480,69 @@ function element(tag, className, text) {
     return node;
 }
 
-/** One role's card: its name, what it's for, and the clip it has, if any. */
-function slotCard(role, clip) {
+const MAX_CLIP_BYTES = 100 * 1024 * 1024;   // the server's hypeman.media.max-upload-size
+const MAX_CAPTION_LENGTH = 120;
+const CONTENT_TYPES = { mp4: 'video/mp4', mov: 'video/quicktime' };
+
+/** The content type to upload a file as, or null when it isn't an MP4 or MOV. */
+function contentTypeOf(file) {
+    if (Object.values(CONTENT_TYPES).includes(file.type)) return file.type;
+    const extension = file.name.split('.').pop().toLowerCase();
+    return CONTENT_TYPES[extension] ?? null;
+}
+
+/** What's wrong with a clip before it's sent, or null. The server still has the final say. */
+function clipProblem(file, caption) {
+    if (!file) return 'Pick a video file.';
+    if (!contentTypeOf(file)) return 'Upload an MP4 or MOV video.';
+    if (file.size === 0) return 'That file is empty.';
+    if (file.size > MAX_CLIP_BYTES) {
+        return `This video is ${Math.ceil(file.size / 1024 / 1024)} MB; a clip can be up to 100 MB.`;
+    }
+    if (!caption) return 'Write what you say in the clip.';
+    if (caption.length > MAX_CAPTION_LENGTH) return `Keep the caption to ${MAX_CAPTION_LENGTH} characters or fewer.`;
+    return null;
+}
+
+/** The caption and file fields under a draft pack's slot. */
+function uploadForm(role, clip) {
+    const form = element('form');
+    form.noValidate = true;
+    const captionId = `caption-${role}`;
+    const fileId = `file-${role}`;
+
+    const captionLabel = element('label', '', 'What you say');
+    captionLabel.htmlFor = captionId;
+    const caption = element('input');
+    caption.id = captionId;
+    caption.maxLength = MAX_CAPTION_LENGTH;
+    caption.value = clip?.caption ?? '';
+
+    const fileLabel = element('label', '', 'Video (MP4 or MOV, vertical, up to 10 s)');
+    fileLabel.htmlFor = fileId;
+    const file = element('input');
+    file.id = fileId;
+    file.type = 'file';
+    file.accept = 'video/mp4,video/quicktime,.mp4,.mov';
+
+    const problem = element('span', 'problem bad');
+    problem.setAttribute('role', 'alert');
+    problem.hidden = true;
+    const button = element('button', 'quiet', 'Upload clip');
+    button.type = 'submit';
+
+    form.append(captionLabel, caption, fileLabel, file, problem, button);
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        const text = clipProblem(file.files[0], caption.value.trim());
+        problem.textContent = text ?? '';
+        problem.hidden = !text;
+    });
+    return form;
+}
+
+/** One role's card: its name, what it's for, and the clip it has, if any. Draft packs can take a new clip. */
+function slotCard(role, clip, editable) {
     const card = element('div', 'slot' + (clip?.status === 'FAILED' ? ' failed' : ''));
     const top = element('div', 'top');
     top.append(element('h2', '', role));
@@ -486,6 +551,7 @@ function slotCard(role, clip) {
     card.append(top, element('span', 'hint muted', ROLE_HINTS[role]));
     if (clip?.caption) card.append(element('p', 'caption', `“${clip.caption}”`));
     if (clip?.status === 'FAILED' && clip.failureReason) card.append(element('span', 'bad', clip.failureReason));
+    if (editable) card.append(uploadForm(role, clip));
     return card;
 }
 
@@ -499,7 +565,8 @@ function renderPack(pack) {
     document.getElementById('pack-meta').textContent = meta.join(' · ');
     document.getElementById('pack-description').textContent = pack.description;
     const byRole = new Map(pack.clips.map(clip => [clip.role, clip]));
-    slotsElement.replaceChildren(...ROLES.map(role => slotCard(role, byRole.get(role))));
+    const editable = pack.status === 'DRAFT';
+    slotsElement.replaceChildren(...ROLES.map(role => slotCard(role, byRole.get(role), editable)));
 }
 
 async function openPack(id) {
