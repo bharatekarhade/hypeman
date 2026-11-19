@@ -108,6 +108,8 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
                             <th scope="col">Status</th>
                             <th scope="col">Clips ready</th>
                             <th scope="col">Type</th>
+                            <th scope="col" class="number">Downloads</th>
+                            <th scope="col" class="number">People</th>
                         </tr>
                     </thead>
                     <tbody id="pack-rows"></tbody>
@@ -270,7 +272,10 @@ function clipsSummary(clips) {
     return parts.join(' · ');
 }
 
-function packRow(pack) {
+const number = new Intl.NumberFormat('en-US');
+
+/** @param stats the pack's entry from /packs/downloads; a pack missing there counts as never downloaded */
+function packRow(pack, stats) {
     const row = document.createElement('tr');
     row.append(cell(pack.title, 'title'));
 
@@ -284,19 +289,22 @@ function packRow(pack) {
     const failed = pack.clips.some(clip => clip.status === 'FAILED');
     row.append(cell(clipsSummary(pack.clips), failed ? 'bad' : ''));
     row.append(cell(pack.isFree ? 'Free' : `Paid · ${pack.productId}`));
+    row.append(cell(number.format(stats?.downloads ?? 0), 'number'));
+    row.append(cell(number.format(stats?.people ?? 0), 'number'));
     return row;
 }
 
-function renderPacks(packs) {
-    packRows.replaceChildren(...packs.map(packRow));
+function renderPacks(packs, downloads) {
+    const statsByPack = new Map(downloads.map(stats => [stats.packId, stats]));
+    packRows.replaceChildren(...packs.map(pack => packRow(pack, statsByPack.get(pack.id))));
     noPacks.hidden = packs.length > 0;
 }
 
 /** Shows the packs screen; a token the server turns away lands back on the token screen. */
 async function openPacks() {
     try {
-        const packs = await api.call('GET', '/packs');
-        renderPacks(packs);
+        const [packs, downloads] = await Promise.all([api.call('GET', '/packs'), api.call('GET', '/packs/downloads')]);
+        renderPacks(packs, downloads);
         show('packs');
     } catch (error) {
         showError(error);
