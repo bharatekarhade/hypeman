@@ -252,6 +252,42 @@ class PurchaseTests {
     }
 
     @Test
+    void aPulledPackStillDownloadsForItsBuyersOnly() throws Exception {
+        Pack pack = paidPack();
+        UUID buyer = newUser();
+        buy(buyer, transaction(pack.getProductId(), buyer, null));
+
+        packs.remove(pack.getId());
+
+        assertThat(media(pack, buyer)).hasStatusOk();
+        assertError(media(pack, newUser()), HttpStatus.NOT_FOUND, "PACK_NOT_FOUND");
+    }
+
+    @Test
+    void aPurchaseOfAPulledPackTheServerHasNotHeardOfStillDownloads() throws Exception {
+        Pack pack = paidPack();
+        UUID buyer = newUser();
+        String bought = transaction(pack.getProductId(), buyer, null);
+
+        packs.remove(pack.getId());
+
+        assertThat(media(pack, buyer, bought)).hasStatusOk();
+    }
+
+    @Test
+    void aRefundLocksAPulledPackToo() throws Exception {
+        Pack pack = paidPack();
+        UUID buyer = newUser();
+        String originalId = "refund-" + UUID.randomUUID();
+        buy(buyer, transaction(pack.getProductId(), buyer, null, originalId));
+        packs.remove(pack.getId());
+
+        assertThat(notify(transaction(pack.getProductId(), buyer, Instant.now(), originalId))).hasStatusOk();
+
+        assertError(media(pack, buyer), HttpStatus.NOT_FOUND, "PACK_NOT_FOUND");
+    }
+
+    @Test
     void entitlementsListWhatTheUserOwns() throws Exception {
         Pack pack = paidPack();
         UUID user = newUser();

@@ -397,6 +397,13 @@ class PackServiceTests {
     }
 
     @Test
+    void aPulledFreePackDownloadsForNobody() {
+        Pack pulled = service.remove(publishedPack().getId());
+
+        assertFailsWith("PACK_NOT_FOUND", () -> service.media(pulled.getId(), UUID.randomUUID(), null));
+    }
+
+    @Test
     void aPulledPackCannotBePublishedAgain() {
         Pack pulled = service.remove(publishedPack().getId());
 
