@@ -90,6 +90,7 @@ td.title a:hover, td.title a:focus-visible { text-decoration: underline; }
 .pack-head { display: flex; flex-direction: column; gap: 10px; }
 .pack-head .title-row { margin-bottom: 0; justify-content: flex-start; align-items: center; }
 .description { margin: 0; white-space: pre-wrap; }
+.publish { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
 .slots { margin-top: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
 .slot { padding: 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
@@ -201,6 +202,10 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
             </div>
             <span id="pack-meta" class="muted"></span>
             <p id="pack-description" class="description"></p>
+            <div id="publish-row" class="publish" hidden>
+                <button id="publish" class="primary" type="button" disabled>Publish</button>
+                <span id="publish-note" class="muted"></span>
+            </div>
         </div>
         <div id="slots" class="slots"></div>
     </section>
@@ -654,6 +659,23 @@ function fillPackHead(pack) {
     if (pack.isExplicit) meta.push('Explicit language');
     document.getElementById('pack-meta').textContent = meta.join(' · ');
     document.getElementById('pack-description').textContent = pack.description;
+
+    const ready = readyRoles(pack);
+    document.getElementById('publish-row').hidden = pack.status !== 'DRAFT';
+    document.getElementById('publish').disabled = !canPublish(pack);
+    document.getElementById('publish-note').textContent = ready === ROLES.length
+        ? 'All four clips are ready.'
+        : `Needs all four clips ready: ${ready} / ${ROLES.length}.`;
+}
+
+/** How many of the four roles have a READY clip. */
+function readyRoles(pack) {
+    return ROLES.filter(role => pack.clips.some(clip => clip.role === role && clip.status === 'READY')).length;
+}
+
+/** The server's rule: a draft goes live once every role has a READY clip. */
+function canPublish(pack) {
+    return pack.status === 'DRAFT' && readyRoles(pack) === ROLES.length;
 }
 
 function clipsByRole(pack) {
