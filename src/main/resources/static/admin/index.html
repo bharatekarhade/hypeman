@@ -560,7 +560,7 @@ function uploadForm(packId, role, clip) {
     progress.hidden = true;
     const note = element('span', 'note muted');
     note.setAttribute('role', 'status');
-    const button = element('button', 'quiet', 'Upload clip');
+    const button = element('button', 'quiet', clip ? 'Replace clip' : 'Upload clip');
     button.type = 'submit';
 
     form.append(captionLabel, caption, fileLabel, file, problem, progress, note, button);
@@ -577,6 +577,9 @@ function uploadForm(packId, role, clip) {
         const wrong = clipProblem(chosen, text);
         showProblem(wrong);
         if (wrong) return;
+        // Uploading again replaces this role's clip; check first when it would replace one that's ready.
+        const current = slotParts.get(role)?.clip;
+        if (current?.status === 'READY' && !confirm(`Replace the ${role} clip? The one there now stops being used.`)) return;
 
         for (const field of [caption, file, button]) field.disabled = true;
         progress.value = 0;
@@ -596,6 +599,7 @@ function uploadForm(packId, role, clip) {
             file.value = '';
             progress.hidden = true;
             note.textContent = '';
+            button.textContent = 'Replace clip';
             await refreshPack(packId);
         } catch (error) {
             progress.hidden = true;
@@ -629,6 +633,7 @@ function slotCard(packId, role, clip, editable) {
 
 /** Shows a clip's state in its card, leaving the upload form (and anything typed in it) alone. */
 function fillSlot(parts, clip) {
+    parts.clip = clip;
     const state = clip ? CLIP_STATES[clip.status] ?? { label: clip.status, className: 'muted' } : { label: 'No clip yet', className: 'muted' };
     parts.state.className = 'state ' + state.className;
     parts.state.textContent = state.label;
