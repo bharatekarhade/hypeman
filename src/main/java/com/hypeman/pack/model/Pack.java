@@ -74,6 +74,12 @@ public class Pack {
         return this;
     }
 
+    /** Takes the pack out of the store. People who bought it keep it. */
+    public Pack remove() {
+        this.status = PackStatus.REMOVED;
+        return this;
+    }
+
     public UUID getId() {
         return id;
     }
