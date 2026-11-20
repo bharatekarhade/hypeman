@@ -156,6 +156,16 @@ public class PackService {
         return pack.publish();
     }
 
+    /** Takes a live pack out of the store. People who bought it can still download it (see media). */
+    @Transactional
+    public Pack remove(UUID packId) {
+        Pack pack = findPack(packId);
+        if (pack.getStatus() != PackStatus.PUBLISHED) {
+            throw new ApplicationException("PACK_NOT_LIVE", "Only a live pack can be pulled.");
+        }
+        return pack.remove();
+    }
+
     @Transactional(readOnly = true)
     public List<Pack> published() {
         return packRepository.findByStatusOrderByFeaturedRankAsc(PackStatus.PUBLISHED);
