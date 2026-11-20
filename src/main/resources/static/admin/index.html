@@ -91,6 +91,7 @@ td.title a:hover, td.title a:focus-visible { text-decoration: underline; }
 .pack-head .title-row { margin-bottom: 0; justify-content: flex-start; align-items: center; }
 .description { margin: 0; white-space: pre-wrap; }
 .publish { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+button.danger { border-color: var(--bad); color: var(--bad); }
 
 .slots { margin-top: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
 .slot { padding: 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
@@ -207,6 +208,10 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
                 <span id="publish-note" class="muted"></span>
             </div>
             <p id="paid-reminder" class="muted" hidden></p>
+            <div id="pull-row" class="publish" hidden>
+                <button id="pull" class="quiet danger" type="button">Pull from store</button>
+                <span id="pull-note" class="muted"></span>
+            </div>
         </div>
         <div id="slots" class="slots"></div>
     </section>
@@ -670,8 +675,34 @@ function fillPackHead(pack) {
     const reminder = document.getElementById('paid-reminder');
     reminder.hidden = pack.status !== 'DRAFT' || pack.isFree;
     reminder.textContent = pack.isFree ? '' : appStoreReminder(pack);
+    document.getElementById('pull-row').hidden = pack.status !== 'PUBLISHED';
+    document.getElementById('pull-note').textContent = pullConsequence(pack);
     shownPack = pack;
 }
+
+/** What pulling does to the people who have the pack (decision 3b). */
+function pullConsequence(pack) {
+    return pack.isFree
+        ? 'It leaves the store and nobody new can install it; people who have it keep their copy.'
+        : 'It leaves the store and stops selling; people who bought it keep it and can download it again.';
+}
+
+document.getElementById('pull').addEventListener('click', async () => {
+    const pack = shownPack;
+    if (!pack || pack.status !== 'PUBLISHED') return;
+    if (!confirm(`Pull “${pack.title}” from the store?\n\n${pullConsequence(pack)}`)) return;
+    clearError();
+    const button = document.getElementById('pull');
+    button.disabled = true;
+    try {
+        await api.call('POST', `/packs/${encodeURIComponent(pack.id)}/remove`);
+        location.hash = '';
+    } catch (error) {
+        showError(error);
+    } finally {
+        button.disabled = false;
+    }
+});
 
 /** The pack on the pack screen, as last fetched. */
 let shownPack = null;
