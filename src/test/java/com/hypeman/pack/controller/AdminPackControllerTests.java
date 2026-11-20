@@ -152,10 +152,25 @@ class AdminPackControllerTests {
     }
 
     @Test
+    void theAdminPullsALivePackFromTheStore() throws Exception {
+        String packId = publishedPackId();
+
+        MvcTestResult pulled = post("/v1/admin/packs/" + packId + "/remove", null);
+
+        assertThat(pulled).hasStatusOk();
+        assertThat(this.<String>read(pulled, "$.status")).isEqualTo("REMOVED");
+        assertThat(this.<List<String>>read(mvc.get().uri("/v1/packs").exchange(), "$[*].id")).doesNotContain(packId);
+        MvcTestResult audit = mvc.get().uri("/v1/admin/audit?limit=500").header(HttpHeaders.AUTHORIZATION, bearer()).exchange();
+        assertThat(this.<List<String>>read(audit, "$.entries[?(@.target == 'pack:" + packId + "')].action")).contains("pack.remove");
+        assertError(post("/v1/admin/packs/" + packId + "/remove", null), HttpStatus.CONFLICT, "PACK_NOT_LIVE");
+    }
+
+    @Test
     void unknownPacksAndClipsAre404() throws Exception {
         assertError(mvc.get().uri("/v1/admin/packs/{id}", UUID.randomUUID()).header(HttpHeaders.AUTHORIZATION, bearer()).exchange(),
                 HttpStatus.NOT_FOUND, "PACK_NOT_FOUND");
         assertError(post("/v1/admin/clips/" + UUID.randomUUID() + "/complete", null), HttpStatus.NOT_FOUND, "CLIP_NOT_FOUND");
+        assertError(post("/v1/admin/packs/" + UUID.randomUUID() + "/remove", null), HttpStatus.NOT_FOUND, "PACK_NOT_FOUND");
     }
 
     @Test
@@ -166,6 +181,7 @@ class AdminPackControllerTests {
         assertError(mvc.post().uri("/v1/admin/packs").header(HttpHeaders.AUTHORIZATION, admin.token())
                 .contentType(MediaType.APPLICATION_JSON).content("{}").exchange(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
         assertError(mvc.post().uri("/v1/admin/packs/{id}/publish", UUID.randomUUID()).exchange(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+        assertError(mvc.post().uri("/v1/admin/packs/{id}/remove", UUID.randomUUID()).exchange(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
     }
 
     @Test
@@ -179,6 +195,22 @@ class AdminPackControllerTests {
     @Test
     void theAdminTokenDoesNotSignIntoUserEndpoints() throws Exception {
         assertError(mvc.get().uri("/v1/me").header(HttpHeaders.AUTHORIZATION, bearer()).exchange(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+    }
+
+    /** A free pack made, filled and published through the admin API. */
+    private String publishedPackId() throws Exception {
+        String packId = read(post("/v1/admin/packs", """
+                {"title": "Live %s", "description": "On sale", "isExplicit": false}""".formatted(word())), "$.id");
+        for (ClipRole role : ClipRole.values()) {
+            MvcTestResult upload = post("/v1/admin/packs/" + packId + "/clips", """
+                    {"role": "%s", "caption": "Line for %s", "contentType": "video/mp4", "sizeBytes": 4200000}""".formatted(role, role));
+            post("/v1/admin/clips/" + read(upload, "$.clipId") + "/complete", null);
+        }
+        await().atMost(Duration.ofSeconds(10)).until(() -> this.<List<String>>read(
+                mvc.get().uri("/v1/admin/packs/{id}", packId).header(HttpHeaders.AUTHORIZATION, bearer()).exchange(), "$.clips[*].status"),
+                statuses -> statuses.equals(List.of("READY", "READY", "READY", "READY")));
+        assertThat(post("/v1/admin/packs/" + packId + "/publish", null)).hasStatusOk();
+        return packId;
     }
 
     private MvcTestResult post(String uri, String json) {

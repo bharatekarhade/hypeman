@@ -376,6 +376,33 @@ class PackServiceTests {
         assertThat(service.published()).allMatch(pack -> pack.getStatus() == PackStatus.PUBLISHED);
     }
 
+    @Test
+    void aLivePackCanBePulledFromTheStore() {
+        Pack pack = publishedPack();
+
+        assertThat(service.remove(pack.getId()).getStatus()).isEqualTo(PackStatus.REMOVED);
+
+        assertThat(packs.findById(pack.getId()).orElseThrow().getStatus()).isEqualTo(PackStatus.REMOVED);
+        assertThat(service.published()).extracting(Pack::getId).doesNotContain(pack.getId());
+        assertThat(service.allPacks()).extracting(entry -> entry.pack().getId()).contains(pack.getId());
+    }
+
+    @Test
+    void onlyALivePackCanBePulled() {
+        Pack pulled = service.remove(publishedPack().getId());
+
+        assertFailsWith("PACK_NOT_LIVE", () -> service.remove(draft().getId()));
+        assertFailsWith("PACK_NOT_LIVE", () -> service.remove(pulled.getId()));
+        assertFailsWith("PACK_NOT_FOUND", () -> service.remove(UUID.randomUUID()));
+    }
+
+    @Test
+    void aPulledPackCannotBePublishedAgain() {
+        Pack pulled = service.remove(publishedPack().getId());
+
+        assertFailsWith("PACK_NOT_EDITABLE", () -> service.publish(pulled.getId()));
+    }
+
     private Pack draft() {
         return service.createDefaultPack("Coach " + word(), "Yells at you", false);
     }
