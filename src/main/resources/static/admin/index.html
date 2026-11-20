@@ -206,6 +206,7 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
                 <button id="publish" class="primary" type="button" disabled>Publish</button>
                 <span id="publish-note" class="muted"></span>
             </div>
+            <p id="paid-reminder" class="muted" hidden></p>
         </div>
         <div id="slots" class="slots"></div>
     </section>
@@ -666,7 +667,36 @@ function fillPackHead(pack) {
     document.getElementById('publish-note').textContent = ready === ROLES.length
         ? 'All four clips are ready.'
         : `Needs all four clips ready: ${ready} / ${ROLES.length}.`;
+    const reminder = document.getElementById('paid-reminder');
+    reminder.hidden = pack.status !== 'DRAFT' || pack.isFree;
+    reminder.textContent = pack.isFree ? '' : appStoreReminder(pack);
+    shownPack = pack;
 }
+
+/** The pack on the pack screen, as last fetched. */
+let shownPack = null;
+
+function appStoreReminder(pack) {
+    return `Its App Store product ${pack.productId} must be approved in App Store Connect before people can buy it.`;
+}
+
+document.getElementById('publish').addEventListener('click', async () => {
+    const pack = shownPack;
+    if (!pack || !canPublish(pack)) return;
+    let question = `Publish “${pack.title}”? It goes into the app's store right away.`;
+    if (!pack.isFree) question += '\n\n' + appStoreReminder(pack);
+    if (!confirm(question)) return;
+    clearError();
+    const button = document.getElementById('publish');
+    button.disabled = true;
+    try {
+        await api.call('POST', `/packs/${encodeURIComponent(pack.id)}/publish`);
+        location.hash = '';
+    } catch (error) {
+        showError(error);
+        button.disabled = !canPublish(pack);
+    }
+});
 
 /** How many of the four roles have a READY clip. */
 function readyRoles(pack) {
