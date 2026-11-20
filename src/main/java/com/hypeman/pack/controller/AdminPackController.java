@@ -91,6 +91,14 @@ class AdminPackController {
         return AdminPackView.of(packs.pack(packId));
     }
 
+    /** Takes a live pack out of the store; people who bought it can still download it. */
+    @PostMapping("/packs/{packId}/remove")
+    AdminPackView remove(@PathVariable UUID packId) {
+        packs.remove(packId);
+        audit.record("pack.remove", "pack:" + packId, null);
+        return AdminPackView.of(packs.pack(packId));
+    }
+
     /** @param productId the App Store product that sells it, set up in App Store Connect; leave it out for a free pack */
     record CreatePackRequest(@NotNull String title, @NotNull @Size(max = 500) String description, boolean isExplicit,
                              @Size(max = 100) String productId) {
