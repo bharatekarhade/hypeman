@@ -191,16 +191,21 @@ public class PackService {
 
     /**
      * Signed links to a published pack's videos: any signed-in user's for a free pack; for a paid one, only for its buyer.
-     * A pack that isn't published looks like one that doesn't exist. Each download is counted for the pack's numbers.
+     * A pulled paid pack still downloads for its buyers; to anyone else, and for a pulled free pack, it looks like one that
+     * doesn't exist, as does any other pack that isn't published. Each download is counted for the pack's numbers.
      *
      * @param signedTransaction the pack's StoreKit purchase, for one the server hasn't recorded yet; may be null
      */
     @Transactional
     public List<ClipMedia> media(UUID packId, UUID userId, String signedTransaction) {
         Pack pack = packRepository.findById(packId)
-                .filter(found -> found.getStatus() == PackStatus.PUBLISHED)
+                .filter(found -> found.getStatus() == PackStatus.PUBLISHED || found.getStatus() == PackStatus.REMOVED)
                 .orElseThrow(() -> new ApplicationException("PACK_NOT_FOUND", "That pack doesn't exist."));
-        if (!pack.isFree() && !purchases.owns(userId, pack, signedTransaction)) {
+        boolean bought = !pack.isFree() && purchases.owns(userId, pack, signedTransaction);
+        if (pack.getStatus() == PackStatus.REMOVED && !bought) {
+            throw new ApplicationException("PACK_NOT_FOUND", "That pack doesn't exist.");
+        }
+        if (!pack.isFree() && !bought) {
             throw new ApplicationException("PACK_NOT_PURCHASED", "Buy this pack to download it.");
         }
         downloadRepository.save(new PackDownload(Ids.uuidV7(clock), packId, userId));
