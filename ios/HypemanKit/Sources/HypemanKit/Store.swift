@@ -41,6 +41,17 @@ public final class Store {
             || pack.productId.map(local.packProductIDs.contains) == true
     }
 
+    /// The packs to list: the catalog, then any pulled packs the user owns, which the catalog no longer has, so they can
+    /// still be downloaded on a new phone.
+    public func shelf(_ catalog: [CatalogPack]) -> [CatalogPack] {
+        Self.shelf(catalog, entitlements)
+    }
+
+    nonisolated static func shelf(_ catalog: [CatalogPack], _ entitlements: Entitlements?) -> [CatalogPack] {
+        let listed = Set(catalog.map(\.id))
+        return catalog + (entitlements?.pulledPacks ?? []).filter { !listed.contains($0.id) }
+    }
+
     /// Prices for the catalog's paid packs, in the user's storefront.
     public func loadProducts(for packs: [CatalogPack]) async {
         let ids = Set(packs.compactMap(\.productId))

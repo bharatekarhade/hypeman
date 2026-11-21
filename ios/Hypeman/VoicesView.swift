@@ -80,7 +80,7 @@ struct VoicesView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
                 case .loaded(let packs):
-                    ForEach(packs) { pack in
+                    ForEach(store.shelf(packs)) { pack in
                         PackCard(
                             title: pack.title,
                             description: pack.description,
