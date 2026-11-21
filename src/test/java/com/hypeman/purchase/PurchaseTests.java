@@ -288,6 +288,28 @@ class PurchaseTests {
     }
 
     @Test
+    void aPulledPackYouBoughtComesBackWithYourPurchases() throws Exception {
+        Pack pulled = paidPack();
+        Pack live = paidPack();
+        UUID buyer = newUser();
+        buy(buyer, transaction(pulled.getProductId(), buyer, null));
+        MvcTestResult afterBuyingBoth = buy(buyer, transaction(live.getProductId(), buyer, null));
+        assertThat(this.<List<String>>read(afterBuyingBoth, "$.pulledPacks")).isEmpty();
+
+        packs.remove(pulled.getId());
+
+        MvcTestResult owned = mvc.get().uri("/v1/purchases").header("Authorization", bearer(buyer)).exchange();
+        assertThat(owned).hasStatusOk();
+        assertThat(this.<List<String>>read(owned, "$.packIds")).containsExactlyInAnyOrder(pulled.getId().toString(), live.getId().toString());
+        assertThat(this.<List<String>>read(owned, "$.pulledPacks[*].id")).containsExactly(pulled.getId().toString());
+        assertThat(this.<String>read(owned, "$.pulledPacks[0].title")).isEqualTo(pulled.getTitle());
+        assertThat(this.<String>read(owned, "$.pulledPacks[0].productId")).isEqualTo(pulled.getProductId());
+        assertThat(this.<List<String>>read(owned, "$.pulledPacks[0].clips[*].role")).containsExactly("START", "REMINDER", "NAG", "CONGRATS");
+        MvcTestResult someoneElse = mvc.get().uri("/v1/purchases").header("Authorization", bearer(newUser())).exchange();
+        assertThat(this.<List<String>>read(someoneElse, "$.pulledPacks")).isEmpty();
+    }
+
+    @Test
     void entitlementsListWhatTheUserOwns() throws Exception {
         Pack pack = paidPack();
         UUID user = newUser();
