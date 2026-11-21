@@ -180,9 +180,23 @@ public struct Me: Decodable, Equatable, Sendable {
 public struct Entitlements: Decodable, Equatable, Sendable {
     /// Packs the user bought.
     public let packIds: [UUID]
+    /// The ones among them that were pulled from the store, so they can still be downloaded again.
+    public let pulledPacks: [CatalogPack]
 
-    public init(packIds: [UUID]) {
+    public init(packIds: [UUID], pulledPacks: [CatalogPack] = []) {
         self.packIds = packIds
+        self.pulledPacks = pulledPacks
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        packIds = try container.decode([UUID].self, forKey: .packIds)
+        // A server from before packs could be pulled leaves it out.
+        pulledPacks = try container.decodeIfPresent([CatalogPack].self, forKey: .pulledPacks) ?? []
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case packIds, pulledPacks
     }
 }
 
