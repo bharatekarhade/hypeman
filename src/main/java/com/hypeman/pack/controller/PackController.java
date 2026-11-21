@@ -1,9 +1,7 @@
 package com.hypeman.pack.controller;
 
 import com.hypeman.auth.service.TokenService;
-import com.hypeman.pack.model.CatalogPack;
 import com.hypeman.pack.model.ClipMedia;
-import com.hypeman.pack.model.ClipRole;
 import com.hypeman.pack.service.PackService;
 import java.util.List;
 import java.util.UUID;
@@ -44,20 +42,6 @@ class PackController {
 
     /** @param signedTransaction StoreKit's jwsRepresentation of the pack's purchase, if the server may not have it yet */
     record MediaRequest(String signedTransaction) {
-    }
-
-    /** @param productId the App Store product a paid pack is sold as; null when it's free */
-    record PackView(UUID id, String slug, String title, String description, boolean isExplicit, boolean isFree, String productId,
-                    List<ClipView> clips) {
-
-        static PackView of(CatalogPack entry) {
-            List<ClipView> clips = entry.clips().stream().map(clip -> new ClipView(clip.getRole(), clip.getCaption())).toList();
-            return new PackView(entry.pack().getId(), entry.pack().getSlug(), entry.pack().getTitle(), entry.pack().getDescription(),
-                    entry.pack().isExplicit(), entry.pack().isFree(), entry.pack().getProductId(), clips);
-        }
-    }
-
-    record ClipView(ClipRole role, String caption) {
     }
 
     record MediaResponse(List<ClipMedia> clips) {
