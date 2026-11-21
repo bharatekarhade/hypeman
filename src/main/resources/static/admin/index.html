@@ -30,7 +30,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 a { color: inherit; }
 
 .stripes { height: 10px; background: repeating-linear-gradient(-45deg, var(--accent) 0 12px, var(--ground) 12px 24px); }
-header { display: flex; align-items: center; gap: 12px; padding: 18px 32px; border-bottom: 1px solid var(--line); }
+/* The header's edges line up with main's content column (1180px wide, 32px padding), and its height doesn't change when
+   Sign out appears. */
+header { display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 0 max(32px, calc((100% - 1180px) / 2 + 32px)); border-bottom: 1px solid var(--line); }
 .brand { font-family: var(--display); font-size: 28px; line-height: 1; text-transform: uppercase; }
 .badge { padding: 3px 8px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; letter-spacing: .12em; }
 header .spacer { flex: 1; }
@@ -110,7 +112,7 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 form.card { display: flex; flex-direction: column; gap: 12px; }
 
 @media (max-width: 640px) {
-    header { padding: 14px 16px; }
+    header { min-height: 68px; padding: 0 16px; }
     main { padding: 20px 16px; }
 }
 </style>
