@@ -23,6 +23,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -175,6 +176,17 @@ public class PackService {
     @Transactional(readOnly = true)
     public List<CatalogPack> catalog() {
         return withClips(published());
+    }
+
+    /** The pulled ones among these packs, with their clips: the ones a buyer can no longer find in the store. */
+    @Transactional(readOnly = true)
+    public List<CatalogPack> pulled(Collection<UUID> packIds) {
+        if (packIds.isEmpty()) {
+            return List.of();
+        }
+        return withClips(packRepository.findAllById(packIds).stream()
+                .filter(pack -> pack.getStatus() == PackStatus.REMOVED)
+                .toList());
     }
 
     /** Every pack whatever its status, newest first, for the admin. */
