@@ -52,6 +52,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 label { font-weight: 700; }
 input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--ground); }
 
+/* The sign-in and new-pack forms are narrow, so they sit in the middle of the page rather than hugging its left edge. */
+.narrow, .form { width: 100%; margin-inline: auto; }
 .narrow { max-width: 420px; }
 .form { max-width: 560px; }
 a.primary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-family: var(--display); font-size: 18px; letter-spacing: .04em; text-transform: uppercase; text-decoration: none; }
