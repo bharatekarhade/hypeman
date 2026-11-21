@@ -19,6 +19,38 @@ struct StoreTests {
         #expect(Store.owns(paid, Entitlements(packIds: [paid.id]), LocalEntitlements()))
     }
 
+    @Test func aPulledPackYouOwnJoinsTheListAfterTheCatalog() {
+        let pulled = CatalogPack(id: UUID(), slug: "gone", title: "Gone", description: "", isExplicit: false, isFree: false,
+                                 clips: [], productId: "com.hypeman.pack.gone")
+        let owned = Entitlements(packIds: [paid.id, pulled.id], pulledPacks: [pulled])
+
+        #expect(Store.shelf([free, paid], owned).map(\.id) == [free.id, paid.id, pulled.id])
+        #expect(Store.owns(pulled, owned, LocalEntitlements()))
+    }
+
+    @Test func theListIsJustTheCatalogWithoutPulledPacks() {
+        #expect(Store.shelf([free, paid], nil).map(\.id) == [free.id, paid.id])
+        #expect(Store.shelf([free, paid], Entitlements(packIds: [paid.id])).map(\.id) == [free.id, paid.id])
+    }
+
+    @Test func aPackInBothIsListedOnce() {
+        #expect(Store.shelf([paid], Entitlements(packIds: [paid.id], pulledPacks: [paid])).map(\.id) == [paid.id])
+    }
+
+    @Test func purchasesDecodeWithAndWithoutPulledPacks() throws {
+        let id = UUID()
+        let withPulled = Data("""
+            {"packIds": ["\(id)"], "pulledPacks": [{"id": "\(id)", "slug": "gone", "title": "Gone", "description": "",
+             "isExplicit": false, "isFree": false, "productId": "com.hypeman.pack.gone", "clips": [{"role": "START", "caption": "Go."}]}]}
+            """.utf8)
+        let decoded = try JSONDecoder().decode(Entitlements.self, from: withPulled)
+        #expect(decoded.packIds == [id])
+        #expect(decoded.pulledPacks.map(\.productId) == ["com.hypeman.pack.gone"])
+
+        let older = try JSONDecoder().decode(Entitlements.self, from: Data(#"{"packIds": []}"#.utf8))
+        #expect(older.pulledPacks.isEmpty)
+    }
+
     @Test func aPackBoughtSignedOutIsOwnedThroughStoreKit() {
         #expect(Store.owns(paid, nil, LocalEntitlements(packProductIDs: ["com.hypeman.pack.coach"])))
         #expect(!Store.owns(paid, nil, LocalEntitlements(packProductIDs: ["com.hypeman.pack.other"])))
