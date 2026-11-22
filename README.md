@@ -43,7 +43,7 @@ Everything is under `/v1`. Errors come back as `{code, message, requestId}`.
 | `POST /auth/logout` | signed in | Sign this device out |
 | `GET`, `PATCH`, `DELETE /me` | signed in | The account; deleting it deletes everything the server keeps for it |
 | `GET /packs` | anyone | The store's catalog |
-| `POST /packs/{id}/media` | signed in | Signed links to a pack's clips; a paid pack needs its purchase. Each call counts as a download |
+| `POST /packs/{id}/media` | anyone for a free pack, signed in for a paid one | Signed links to a pack's clips; a paid pack needs its purchase, and a pulled one still downloads for its buyers. Each call counts as a download |
 | `GET`, `POST /purchases` | signed in | What the user bought; report a StoreKit purchase or restore |
 | `POST /app-store/notifications` | Apple | Refunds and revocations |
 | `GET /goals?since=`, `PUT /goals` | signed in | Goal sync: pull what changed since the last cursor, push up to 500 changes |
