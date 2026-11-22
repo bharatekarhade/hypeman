@@ -264,6 +264,19 @@ class PurchaseTests {
     }
 
     @Test
+    void aPulledPaidPackLooksGoneWhenSignedOut() throws Exception {
+        Pack pack = paidPack();
+        UUID buyer = newUser();
+        String bought = transaction(pack.getProductId(), buyer, null);
+        buy(buyer, bought);
+
+        packs.remove(pack.getId());
+
+        assertError(mvc.post().uri("/v1/packs/{id}/media", pack.getId()).exchange(), HttpStatus.NOT_FOUND, "PACK_NOT_FOUND");
+        assertError(guestMedia(pack, bought), HttpStatus.NOT_FOUND, "PACK_NOT_FOUND");
+    }
+
+    @Test
     void aPurchaseOfAPulledPackTheServerHasNotHeardOfStillDownloads() throws Exception {
         Pack pack = paidPack();
         UUID buyer = newUser();

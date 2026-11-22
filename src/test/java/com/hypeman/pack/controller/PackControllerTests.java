@@ -156,6 +156,33 @@ class PackControllerTests {
     }
 
     @Test
+    void aSignedOutDownloadCountsAsADownloadButNotAPerson() throws Exception {
+        Pack pack = publishedPack();
+
+        mvc.post().uri("/v1/packs/{id}/media", pack.getId()).exchange();
+        media(pack.getId());
+
+        assertThat(downloads.countByPackId(pack.getId())).isEqualTo(2);
+        assertThat(service.downloadStats(null)).filteredOn(entry -> entry.pack().getId().equals(pack.getId()))
+                .singleElement().satisfies(entry -> assertThat(entry.stats().people()).isEqualTo(1));
+    }
+
+    @Test
+    void aBadTokenIsStillTurnedAwayFromAFreePack() throws Exception {
+        Pack pack = publishedPack();
+
+        assertError(mvc.post().uri("/v1/packs/{id}/media", pack.getId()).header("Authorization", "Bearer not-a-token").exchange(),
+                HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+    }
+
+    @Test
+    void aPulledFreePackDoesNotDownloadSignedOut() throws Exception {
+        Pack pack = service.remove(publishedPack().getId());
+
+        assertError(mvc.post().uri("/v1/packs/{id}/media", pack.getId()).exchange(), HttpStatus.NOT_FOUND, "PACK_NOT_FOUND");
+    }
+
+    @Test
     void mediaForADraftPackLooksLikeNoPackAtAll() throws Exception {
         Pack draft = service.createDefaultPack("Draft " + word(), "Not yet", false);
 
