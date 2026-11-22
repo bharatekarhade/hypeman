@@ -202,10 +202,12 @@ public class PackService {
     }
 
     /**
-     * Signed links to a published pack's videos: any signed-in user's for a free pack; for a paid one, only for its buyer.
-     * A pulled paid pack still downloads for its buyers; to anyone else, and for a pulled free pack, it looks like one that
-     * doesn't exist, as does any other pack that isn't published. Each download is counted for the pack's numbers.
+     * Signed links to a published pack's videos: anyone's for a free pack, signed in or not; for a paid one, only for its
+     * buyer, who must be signed in. A pulled paid pack still downloads for its buyers; to anyone else, and for a pulled
+     * free pack, it looks like one that doesn't exist, as does any other pack that isn't published. Each download is
+     * counted for the pack's numbers; a signed-out one counts as a download but not as a person.
      *
+     * @param userId            the signed-in user; null when signed out
      * @param signedTransaction the pack's StoreKit purchase, for one the server hasn't recorded yet; may be null
      */
     @Transactional
@@ -213,6 +215,13 @@ public class PackService {
         Pack pack = packRepository.findById(packId)
                 .filter(found -> found.getStatus() == PackStatus.PUBLISHED || found.getStatus() == PackStatus.REMOVED)
                 .orElseThrow(() -> new ApplicationException("PACK_NOT_FOUND", "That pack doesn't exist."));
+        if (!pack.isFree() && userId == null) {
+            // A transaction alone isn't enough: every paid download belongs to an account.
+            if (pack.getStatus() == PackStatus.REMOVED) {
+                throw new ApplicationException("PACK_NOT_FOUND", "That pack doesn't exist.");
+            }
+            throw new ApplicationException("UNAUTHORIZED", "Sign in to download this pack.");
+        }
         boolean bought = !pack.isFree() && purchases.owns(userId, pack, signedTransaction);
         if (pack.getStatus() == PackStatus.REMOVED && !bought) {
             throw new ApplicationException("PACK_NOT_FOUND", "That pack doesn't exist.");

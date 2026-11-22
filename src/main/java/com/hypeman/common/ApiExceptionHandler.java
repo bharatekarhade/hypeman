@@ -59,7 +59,8 @@ class ApiExceptionHandler {
     /** Maps application error codes to HTTP only at the web boundary. */
     private static HttpStatus statusFor(String code) {
         return switch (code) {
-            case "INVALID_IDENTITY_TOKEN", "INVALID_REFRESH_TOKEN", "REFRESH_TOKEN_REUSED", "ACCOUNT_DELETED" -> HttpStatus.UNAUTHORIZED;
+            case "UNAUTHORIZED", "INVALID_IDENTITY_TOKEN", "INVALID_REFRESH_TOKEN", "REFRESH_TOKEN_REUSED", "ACCOUNT_DELETED" ->
+                    HttpStatus.UNAUTHORIZED;
             case "PACK_NOT_PURCHASED" -> HttpStatus.PAYMENT_REQUIRED;
             case "PACK_NOT_OWNED", "PURCHASE_ACCOUNT_MISMATCH", "ACCOUNT_BANNED" -> HttpStatus.FORBIDDEN;
             case "PACK_NOT_FOUND", "CLIP_NOT_FOUND", "USER_NOT_FOUND" -> HttpStatus.NOT_FOUND;
