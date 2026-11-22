@@ -44,10 +44,14 @@ Everything is under `/v1`. Errors come back as `{code, message, requestId}`.
 | `GET`, `PATCH`, `DELETE /me` | signed in | The account; deleting it deletes everything the server keeps for it |
 | `GET /packs` | anyone | The store's catalog |
 | `POST /packs/{id}/media` | anyone for a free pack, signed in for a paid one | Signed links to a pack's clips; a paid pack needs its purchase, and a pulled one still downloads for its buyers. Each call counts as a download |
-| `GET`, `POST /purchases` | signed in | What the user bought; report a StoreKit purchase or restore |
+| `GET`, `POST /purchases` | signed in | What the user bought, with the details of any pulled packs among them; report a StoreKit purchase or restore |
 | `POST /app-store/notifications` | Apple | Refunds and revocations |
 | `GET /goals?since=`, `PUT /goals` | signed in | Goal sync: pull what changed since the last cursor, push up to 500 changes |
-| `/admin/**` | admin token | Making packs, download numbers (`GET /admin/packs/downloads`), bans and the audit log |
+| `/admin/**` | admin token | Making, publishing and pulling packs (`POST /admin/packs/{id}/remove`), download numbers (`GET /admin/packs/downloads`), bans and the audit log |
+
+The admin page at `/admin/index.html` drives the pack endpoints from a browser: sign in with the admin token, create a
+pack, upload its four clips, publish it, pull it. Uploads go straight to S3, so the media bucket needs a CORS rule that
+allows `PUT` with a `Content-Type` header from the page's address (`http://localhost:8080` locally).
 
 ## iOS
 
