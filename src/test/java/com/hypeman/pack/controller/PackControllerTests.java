@@ -149,10 +149,10 @@ class PackControllerTests {
     }
 
     @Test
-    void mediaForAFreePackNeedsSignIn() throws Exception {
+    void mediaForAFreePackNeedsNoSignIn() throws Exception {
         Pack pack = publishedPack();
 
-        assertError(mvc.post().uri("/v1/packs/{id}/media", pack.getId()).exchange(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+        assertThat(mvc.post().uri("/v1/packs/{id}/media", pack.getId()).exchange()).hasStatusOk();
     }
 
     @Test
