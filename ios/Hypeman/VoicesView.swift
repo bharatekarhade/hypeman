@@ -196,7 +196,8 @@ struct VoicesView: View {
             reload()
             return
         }
-        guard signedIn(or: .install(pack)) else { return }
+        // Free packs install signed out; a paid one asks for sign-in first.
+        guard pack.isFree || signedIn(or: .install(pack)) else { return }
         installing = pack.id
         Task {
             defer { installing = nil }
