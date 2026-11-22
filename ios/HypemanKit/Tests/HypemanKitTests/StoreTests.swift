@@ -56,3 +56,41 @@ struct StoreTests {
         #expect(!Store.owns(paid, nil, LocalEntitlements(packProductIDs: ["com.hypeman.pack.other"])))
     }
 }
+
+/// Downloading a pack's links against the stub server: free packs go signed out, paid ones need the account.
+@MainActor
+struct StoreDownloadTests {
+    let server = FakeAuthServer()
+    let account: Account
+    let store: Store
+    let free = CatalogPack(id: UUID(), slug: "free", title: "Free", description: "", isExplicit: false, isFree: true, clips: [])
+    let paid = CatalogPack(id: UUID(), slug: "coach", title: "Coach", description: "", isExplicit: false, isFree: false, clips: [],
+                           productId: "com.hypeman.pack.coach")
+
+    init() {
+        let api = HypemanAPI(baseURL: server.baseURL, session: server.session)
+        let clock = TestClock()
+        account = Account(api: api, store: MemorySessionStore(), now: { clock.now })
+        store = Store(account: account, api: api)
+    }
+
+    @Test func aFreePackDownloadsSignedOutWithNoToken() async throws {
+        _ = try await store.media(for: free)
+
+        #expect(server.paths == ["v1/packs/\(free.id.uuidString.lowercased())/media"])
+        #expect(server.requests.last?.authorization == nil)
+    }
+
+    @Test func signedInAFreePackDownloadStillCarriesTheToken() async throws {
+        try await account.signInWithApple(identityToken: "apple-token", nonce: "raw-nonce", appleUserID: "apple-user")
+
+        _ = try await store.media(for: free)
+
+        #expect(server.requests.last?.authorization == "Bearer access-1")
+    }
+
+    @Test func aPaidPackStillNeedsSignIn() async {
+        await #expect(throws: APIError.signedOut) { try await store.media(for: paid) }
+        #expect(server.requests.isEmpty)
+    }
+}

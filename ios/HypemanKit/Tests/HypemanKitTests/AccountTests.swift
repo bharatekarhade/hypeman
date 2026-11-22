@@ -294,6 +294,8 @@ final class FakeAuthServer: @unchecked Sendable {
             case "v1/goals":
                 let page = try! Self.goalEncoder.encode(Page(goals: Array(state.goals.values), cursor: Date(timeIntervalSince1970: 1_800_000_000)))
                 return (200, page)
+            case _ where path.hasPrefix("v1/packs/") && path.hasSuffix("/media"):
+                return (200, Self.json(["clips": [Any]()]))
             default:
                 return Self.error(404, "NOT_FOUND")
             }
