@@ -4,9 +4,27 @@ import HypemanKit
 import OSLog
 import SwiftUI
 
+/// The account on its own: the sign-in screen the store asks for before a paid pack.
+struct AccountSheet: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("ACCOUNT")
+                .font(Theme.display(36))
+                .accessibilityAddTraits(.isHeader)
+            AccountSection()
+            LegalLinks()
+        }
+        .padding(EdgeInsets(top: 28, leading: 20, bottom: 12, trailing: 20))
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.background)
+        .foregroundStyle(Theme.ink)
+        .presentationDetents([.medium, .large])
+    }
+}
+
 /// Sign in with Apple, and out again, or delete the account. Signed in, goals back up to the account; they stay on the
 /// phone either way.
-struct AccountSheet: View {
+struct AccountSection: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var account = Account.shared
     @State private var goalSync = GoalSync.shared
@@ -16,25 +34,16 @@ struct AccountSheet: View {
     @State private var confirmDelete = false
     @State private var failure: String?
 
-    private let log = Logger(subsystem: "com.hypeman.app", category: "AccountSheet")
+    private let log = Logger(subsystem: "com.hypeman.app", category: "AccountSection")
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("ACCOUNT")
-                .font(Theme.display(36))
-                .accessibilityAddTraits(.isHeader)
+        Group {
             if account.isSignedIn {
                 signedIn
             } else {
                 signedOut
             }
-            links
         }
-        .padding(EdgeInsets(top: 28, leading: 20, bottom: 12, trailing: 20))
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Theme.background)
-        .foregroundStyle(Theme.ink)
-        .presentationDetents([.medium, .large])
         .disabled(busy)
         .task(id: account.isSignedIn) { await loadMe() }
         .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -137,18 +146,6 @@ struct AccountSheet: View {
         .accessibilityHint("Backs up your goals now")
     }
 
-    /// App Review wants the privacy policy reachable in the app, signed in or out.
-    private var links: some View {
-        HStack(spacing: 16) {
-            Link("Privacy Policy", destination: Legal.privacy)
-            Link("Terms of Use", destination: Legal.terms)
-            Spacer(minLength: 0)
-        }
-        .font(Theme.text(13, weight: .bold, relativeTo: .footnote))
-        .foregroundStyle(Theme.muted)
-        .frame(minHeight: 44)
-    }
-
     /// Apple hides the address when the user chooses to, giving a relay address instead; that's still what we show.
     private var email: String? {
         guard let me else { return nil }
@@ -210,6 +207,20 @@ struct AccountSheet: View {
         if (error as? ASAuthorizationError)?.code == .canceled { return }
         log.error("Account action failed: \(error)")
         failure = (error as? APIError)?.message ?? "Please try again."
+    }
+}
+
+/// App Review wants the privacy policy reachable in the app, signed in or out.
+struct LegalLinks: View {
+    var body: some View {
+        HStack(spacing: 16) {
+            Link("Privacy Policy", destination: Legal.privacy)
+            Link("Terms of Use", destination: Legal.terms)
+            Spacer(minLength: 0)
+        }
+        .font(Theme.text(13, weight: .bold, relativeTo: .footnote))
+        .foregroundStyle(Theme.muted)
+        .frame(minHeight: 44)
     }
 }
 
