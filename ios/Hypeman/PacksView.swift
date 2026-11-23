@@ -62,6 +62,11 @@ struct PackStore: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
+            case .loaded(let packs) where store.shelf(packs).isEmpty:
+                Text("No packs in the store yet. Check back soon.")
+                    .font(Theme.text(15, relativeTo: .subheadline))
+                    .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, minHeight: 120)
             case .loaded(let packs):
                 ForEach(store.shelf(packs)) { pack in
                     PackCard(
