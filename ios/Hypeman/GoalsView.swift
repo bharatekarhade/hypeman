@@ -14,7 +14,7 @@ struct GoalsView: View {
     @State private var showEditor = false
     @State private var showSaveError = false
     @State private var focus: Focus?
-    @State private var voiceTitle = GoalsView.defaultVoiceTitle
+    @State private var voices = Voices.shared
     @State private var showPacks = false
     @State private var voiceGoal: Goal?
     @State private var showLock = false
@@ -25,11 +25,6 @@ struct GoalsView: View {
     @State private var pendingStart: UUID?
 
     private let log = Logger(subsystem: "com.hypeman.app", category: "GoalsView")
-
-    private static var defaultVoiceTitle: String {
-        let library = MotivatorLibrary.shared
-        return library.motivator(library.defaultID)?.title ?? "Default pack"
-    }
 
     var body: some View {
         List {
@@ -115,11 +110,7 @@ struct GoalsView: View {
         .fullScreenCover(item: $focus) { focus in
             focusScreen(focus)
         }
-        .sheet(isPresented: $showPacks, onDismiss: {
-            voiceTitle = Self.defaultVoiceTitle
-            Reminders.sync(in: context)
-            startPending()
-        }) {
+        .sheet(isPresented: $showPacks, onDismiss: startPending) {
             VoicesView()
         }
         .sheet(item: $voiceGoal, onDismiss: startPending) { goal in
@@ -210,7 +201,7 @@ struct GoalsView: View {
             HStack(spacing: 6) {
                 Image(systemName: "megaphone.fill")
                     .font(.system(size: 12, weight: .bold))
-                Text(voiceTitle)
+                Text(voices.defaultTitle)
                     .font(Theme.text(13, weight: .bold, relativeTo: .caption))
                     .lineLimit(1)
             }
@@ -222,7 +213,7 @@ struct GoalsView: View {
         }
         .buttonStyle(.plain)
         .padding(.top, 8)
-        .accessibilityLabel("Voices, using \(voiceTitle)")
+        .accessibilityLabel("Voices, using \(voices.defaultTitle)")
     }
 
     private var addBar: some View {

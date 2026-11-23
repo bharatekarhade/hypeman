@@ -11,8 +11,7 @@ struct VoicesView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var store = Store.shared
     @State private var account = Account.shared
-    @State private var voices = MotivatorLibrary.shared.all
-    @State private var defaultID = MotivatorLibrary.shared.defaultID
+    @State private var voices = Voices.shared
     @State private var phase = Phase.loading
     @State private var installing: UUID?
     @State private var buying: String?
@@ -22,7 +21,6 @@ struct VoicesView: View {
     @State private var showSignIn = false
     @State private var afterSignIn: StoreAction?
 
-    private let library = MotivatorLibrary.shared
     private let log = Logger(subsystem: "com.hypeman.app", category: "VoicesView")
 
     var body: some View {
@@ -31,14 +29,14 @@ struct VoicesView: View {
                 header
                     .padding(.bottom, 8)
                 SectionLabel("YOUR VOICES")
-                ForEach(voices) { voice in
-                    VoiceRow(voice: voice, isSelected: voice.id == defaultID) {
-                        use(voice)
+                ForEach(voices.all) { voice in
+                    VoiceRow(voice: voice, isSelected: voice.id == voices.defaultID) {
+                        voices.use(voice.id)
                     } remove: {
                         confirmRemove = voice
                     }
                 }
-                Toggle(isOn: Binding(get: { library.shuffle }, set: setShuffle)) {
+                Toggle(isOn: Binding(get: { voices.shuffle }, set: voices.setShuffle)) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Shuffle")
                             .font(Theme.text(17, weight: .bold))
@@ -110,7 +108,7 @@ struct VoicesView: View {
             }
         }
         .sheet(isPresented: $showSignIn, onDismiss: resumeAfterSignIn) { AccountSheet() }
-        .sheet(isPresented: $showRecorder, onDismiss: reload) { RecordVoiceSheet() }
+        .sheet(isPresented: $showRecorder, onDismiss: voices.refresh) { RecordVoiceSheet() }
         .confirmationDialog("Remove \(confirmRemove?.title ?? "this voice")?",
                             isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }),
                             titleVisibility: .visible, presenting: confirmRemove) { voice in
@@ -145,35 +143,19 @@ struct VoicesView: View {
 
     private func state(of pack: CatalogPack) -> PackCard.State {
         if installing == pack.id { return .downloading }
-        if defaultID == MotivatorLibrary.packID(pack.id) { return .using }
+        if voices.defaultID == MotivatorLibrary.packID(pack.id) { return .using }
         if store.owns(pack) { return .available }
         guard let productID = pack.productId, let product = store.products[productID] else { return .unavailable }
         return buying == productID ? .buying : .forSale(product.displayPrice)
     }
 
-    private func reload() {
-        voices = library.all
-        defaultID = library.defaultID
-    }
-
-    private func use(_ voice: Motivator) {
-        library.defaultID = voice.id
-        reload()
-    }
-
-    private func setShuffle(_ on: Bool) {
-        library.shuffle = on
-        reload()
-    }
-
     private func remove(_ voice: Motivator) {
         do {
-            try library.remove(voice.id)
+            try voices.remove(voice.id)
         } catch {
             log.error("Could not remove \(voice.id): \(error)")
             failure = "Please try again."
         }
-        reload()
     }
 
     private func load() async {
@@ -191,9 +173,8 @@ struct VoicesView: View {
     /// Downloads the pack if it isn't on the phone yet, then makes it the default voice.
     private func install(_ pack: CatalogPack) {
         guard installing == nil else { return }
-        if library.hasPack(pack.id) {
-            library.defaultID = MotivatorLibrary.packID(pack.id)
-            reload()
+        if voices.hasPack(pack.id) {
+            voices.use(MotivatorLibrary.packID(pack.id))
             return
         }
         // Free packs install signed out; a paid one asks for sign-in first.
@@ -203,9 +184,7 @@ struct VoicesView: View {
             defer { installing = nil }
             do {
                 let media = try await store.media(for: pack)
-                let voice = try await library.install(pack, media: media)
-                library.defaultID = voice.id
-                reload()
+                try await voices.install(pack, media: media)
             } catch {
                 log.error("Could not install \(pack.slug): \(error)")
                 failure = (error as? APIError)?.message ?? "The download didn’t finish. Your current voice is still on."
