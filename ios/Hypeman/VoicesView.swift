@@ -1,113 +1,47 @@
 import HypemanKit
 import OSLog
-import StoreKit
 import SwiftData
 import SwiftUI
 
-/// Who yells (MV-01 to MV-06): the user's library of voices, the default one goals use, shuffle, recording their own,
-/// and the pack store. Anyone can browse the store; downloading a pack, buying one or restoring purchases asks for sign-in
-/// first and carries on once it's done. Store packs download into the library; paid ones are bought one at a time.
-struct VoicesView: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var store = Store.shared
-    @State private var account = Account.shared
+/// Who yells (MV-01 to MV-06): the user's library of voices, the default one goals use, shuffle, and recording their own.
+struct VoicesSection: View {
     @State private var voices = Voices.shared
-    @State private var phase = Phase.loading
-    @State private var installing: UUID?
-    @State private var buying: String?
     @State private var showRecorder = false
     @State private var confirmRemove: Motivator?
     @State private var failure: String?
-    @State private var showSignIn = false
-    @State private var afterSignIn: StoreAction?
 
-    private let log = Logger(subsystem: "com.hypeman.app", category: "VoicesView")
+    private let log = Logger(subsystem: "com.hypeman.app", category: "VoicesSection")
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                header
-                    .padding(.bottom, 8)
-                SectionLabel("YOUR VOICES")
-                ForEach(voices.all) { voice in
-                    VoiceRow(voice: voice, isSelected: voice.id == voices.defaultID) {
-                        voices.use(voice.id)
-                    } remove: {
-                        confirmRemove = voice
-                    }
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(voices.all) { voice in
+                VoiceRow(voice: voice, isSelected: voice.id == voices.defaultID) {
+                    voices.use(voice.id)
+                } remove: {
+                    confirmRemove = voice
                 }
-                Toggle(isOn: Binding(get: { voices.shuffle }, set: voices.setShuffle)) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Shuffle")
-                            .font(Theme.text(17, weight: .bold))
-                        Text("A random voice from your library on every yell.")
-                            .font(Theme.text(13, relativeTo: .footnote))
-                            .foregroundStyle(Theme.muted)
-                    }
-                }
-                .tint(Theme.accent)
-                .padding(16)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-                Button { showRecorder = true } label: {
-                    Label("RECORD YOUR OWN", systemImage: "mic.fill")
-                        .font(Theme.display(20, relativeTo: .headline))
-                        .kerning(1.2)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.ink, lineWidth: 1.5))
-                }
-                .buttonStyle(.plain)
-                SectionLabel("STORE")
-                    .padding(.top, 16)
-                switch phase {
-                case .loading:
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: 120)
-                case .failed(let message):
-                    VStack(spacing: 12) {
-                        Text(message)
-                            .font(Theme.text(15, relativeTo: .subheadline))
-                            .foregroundStyle(Theme.muted)
-                            .multilineTextAlignment(.center)
-                        Button("Try again") { Task { await load() } }
-                            .font(Theme.text(15, weight: .bold, relativeTo: .subheadline))
-                            .foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
-                            .overlay(Capsule().stroke(Theme.line))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                case .loaded(let packs):
-                    ForEach(store.shelf(packs)) { pack in
-                        PackCard(
-                            title: pack.title,
-                            description: pack.description,
-                            line: pack.clips.first { $0.role == .start }?.caption,
-                            isExplicit: pack.isExplicit,
-                            state: state(of: pack),
-                            use: { install(pack) },
-                            buy: { pack.productId.flatMap { store.products[$0] }.map(buy) }
-                        )
-                    }
-                }
-                Button("Restore purchases", action: restore)
-                    .font(Theme.text(15, weight: .bold, relativeTo: .subheadline))
-                    .foregroundStyle(Theme.muted)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .disabled(buying != nil)
             }
-            .padding(EdgeInsets(top: 24, leading: 20, bottom: 24, trailing: 20))
-        }
-        .background(Theme.background)
-        .foregroundStyle(Theme.ink)
-        .task { await load() }
-        .task(id: account.isSignedIn) { await store.refreshEntitlements() }
-        .onChange(of: account.isSignedIn) { _, signedIn in
-            if signedIn && showSignIn {
-                showSignIn = false
+            Toggle(isOn: Binding(get: { voices.shuffle }, set: voices.setShuffle)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Shuffle")
+                        .font(Theme.text(17, weight: .bold))
+                    Text("A random voice from your library on every yell.")
+                        .font(Theme.text(13, relativeTo: .footnote))
+                        .foregroundStyle(Theme.muted)
+                }
             }
+            .tint(Theme.accent)
+            .padding(16)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+            Button { showRecorder = true } label: {
+                Label("RECORD YOUR OWN", systemImage: "mic.fill")
+                    .font(Theme.display(20, relativeTo: .headline))
+                    .kerning(1.2)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.ink, lineWidth: 1.5))
+            }
+            .buttonStyle(.plain)
         }
-        .sheet(isPresented: $showSignIn, onDismiss: resumeAfterSignIn) { AccountSheet() }
         .sheet(isPresented: $showRecorder, onDismiss: voices.refresh) { RecordVoiceSheet() }
         .confirmationDialog("Remove \(confirmRemove?.title ?? "this voice")?",
                             isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }),
@@ -121,6 +55,37 @@ struct VoicesView: View {
         } message: {
             Text(failure ?? "")
         }
+    }
+
+    private func remove(_ voice: Motivator) {
+        do {
+            try voices.remove(voice.id)
+        } catch {
+            log.error("Could not remove \(voice.id): \(error)")
+            failure = "Please try again."
+        }
+    }
+}
+
+/// Your voices and the store on one screen.
+struct VoicesView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                    .padding(.bottom, 8)
+                SectionLabel("YOUR VOICES")
+                VoicesSection()
+                SectionLabel("STORE")
+                    .padding(.top, 16)
+                PackStore()
+            }
+            .padding(EdgeInsets(top: 24, leading: 20, bottom: 24, trailing: 20))
+        }
+        .background(Theme.background)
+        .foregroundStyle(Theme.ink)
     }
 
     private var header: some View {
@@ -139,119 +104,6 @@ struct VoicesView: View {
                 .foregroundStyle(Theme.ink)
                 .frame(minWidth: 44, minHeight: 44)
         }
-    }
-
-    private func state(of pack: CatalogPack) -> PackCard.State {
-        if installing == pack.id { return .downloading }
-        if voices.defaultID == MotivatorLibrary.packID(pack.id) { return .using }
-        if store.owns(pack) { return .available }
-        guard let productID = pack.productId, let product = store.products[productID] else { return .unavailable }
-        return buying == productID ? .buying : .forSale(product.displayPrice)
-    }
-
-    private func remove(_ voice: Motivator) {
-        do {
-            try voices.remove(voice.id)
-        } catch {
-            log.error("Could not remove \(voice.id): \(error)")
-            failure = "Please try again."
-        }
-    }
-
-    private func load() async {
-        phase = .loading
-        do {
-            let packs = try await HypemanAPI.shared.catalog()
-            phase = .loaded(packs)
-            await store.loadProducts(for: packs)
-        } catch {
-            log.error("Could not load the catalog: \(error)")
-            phase = .failed("Couldn’t reach the store. Check your connection.")
-        }
-    }
-
-    /// Downloads the pack if it isn't on the phone yet, then makes it the default voice.
-    private func install(_ pack: CatalogPack) {
-        guard installing == nil else { return }
-        if voices.hasPack(pack.id) {
-            voices.use(MotivatorLibrary.packID(pack.id))
-            return
-        }
-        // Free packs install signed out; a paid one asks for sign-in first.
-        guard pack.isFree || signedIn(or: .install(pack)) else { return }
-        installing = pack.id
-        Task {
-            defer { installing = nil }
-            do {
-                let media = try await store.media(for: pack)
-                try await voices.install(pack, media: media)
-            } catch {
-                log.error("Could not install \(pack.slug): \(error)")
-                failure = (error as? APIError)?.message ?? "The download didn’t finish. Your current voice is still on."
-            }
-        }
-    }
-
-    private func buy(_ product: Product) {
-        guard buying == nil, signedIn(or: .buy(product)) else { return }
-        buying = product.id
-        Task {
-            defer { buying = nil }
-            do {
-                _ = try await store.buy(product)
-            } catch {
-                log.error("Could not buy \(product.id): \(error)")
-                failure = (error as? APIError)?.message ?? "The purchase didn’t go through. You weren’t charged twice; try again."
-            }
-        }
-    }
-
-    private func restore() {
-        guard signedIn(or: .restore) else { return }
-        buying = "restore"
-        Task {
-            defer { buying = nil }
-            do {
-                try await store.restore()
-            } catch StoreKitError.userCancelled {
-                // Cancelled the App Store sign-in.
-            } catch {
-                log.error("Could not restore purchases: \(error)")
-                failure = (error as? APIError)?.message ?? "Couldn’t restore your purchases. Please try again."
-            }
-        }
-    }
-
-    /// True when signed in. Otherwise asks for sign-in, and `action` runs once the sign-in sheet closes signed in.
-    private func signedIn(or action: StoreAction) -> Bool {
-        if account.isSignedIn { return true }
-        afterSignIn = action
-        showSignIn = true
-        return false
-    }
-
-    private func resumeAfterSignIn() {
-        guard let action = afterSignIn else { return }
-        afterSignIn = nil
-        guard account.isSignedIn else { return }
-        switch action {
-        case .install(let pack): install(pack)
-        case .buy(let product): buy(product)
-        case .restore: restore()
-        }
-    }
-
-    /// What was tapped before sign-in, to carry on with after it.
-    private enum StoreAction {
-        case install(CatalogPack)
-        case buy(Product)
-        case restore
-    }
-
-    private enum Phase {
-        case loading
-        case loaded([CatalogPack])
-        case failed(String)
     }
 }
 
@@ -395,109 +247,6 @@ struct VoicePickerSheet: View {
             dismiss()
         } catch {
             failure = true
-        }
-    }
-}
-
-private struct PackCard: View {
-    enum State: Equatable {
-        case available, downloading, using, unavailable, buying
-        /// Not owned; the price in the user's storefront.
-        case forSale(String)
-    }
-
-    let title: String
-    let description: String
-    /// The START clip's line, as a taste of the pack.
-    let line: String?
-    let isExplicit: Bool
-    let state: State
-    let use: () -> Void
-    var buy: () -> Void = {}
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text(title)
-                    .font(Theme.text(20, weight: .bold, relativeTo: .title3))
-                if isExplicit {
-                    Text("EXPLICIT")
-                        .font(Theme.text(11, weight: .bold, relativeTo: .caption2))
-                        .kerning(1.2)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.muted))
-                        .foregroundStyle(Theme.muted)
-                }
-            }
-            Text(description)
-                .font(Theme.text(15, relativeTo: .subheadline))
-                .foregroundStyle(Theme.muted)
-            if let line {
-                Text("“\(line)”")
-                    .font(Theme.text(15, weight: .semibold, relativeTo: .subheadline))
-            }
-            button
-        }
-        .padding(EdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay {
-            if state == .using {
-                RoundedRectangle(cornerRadius: 18).stroke(Theme.accent, lineWidth: 2)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var button: some View {
-        switch state {
-        case .available:
-            Button(action: use) {
-                Text("USE")
-                    .font(Theme.display(20, relativeTo: .headline))
-                    .kerning(1.2)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
-                    .foregroundStyle(Theme.onAccent)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Use \(title)")
-        case .downloading:
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("DOWNLOADING")
-                    .font(Theme.display(20, relativeTo: .headline))
-                    .kerning(1.2)
-            }
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(Theme.muted)
-        case .using:
-            Label("USING", systemImage: "checkmark")
-                .font(Theme.display(20, relativeTo: .headline))
-                .kerning(1.2)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
-        case .forSale(let price):
-            Button(action: buy) {
-                Text("BUY · \(price)")
-                    .font(Theme.display(20, relativeTo: .headline))
-                    .kerning(1.2)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.ink, lineWidth: 1.5))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Buy \(title) for \(price)")
-        case .buying:
-            ProgressView()
-                .frame(maxWidth: .infinity, minHeight: 48)
-        case .unavailable:
-            Text("COMING SOON")
-                .font(Theme.display(20, relativeTo: .headline))
-                .kerning(1.2)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(Theme.muted)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
         }
     }
 }
