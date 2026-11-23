@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The three tabs (decision 5): Goals, the day; Packs, the store; Me, the account and settings.
 struct HomeTabs: View {
-    @State private var tab = Tab.goals
+    @State private var tab = HomeTabs.firstTab
 
     var body: some View {
         TabView(selection: $tab) {
@@ -25,6 +25,15 @@ struct HomeTabs: View {
 
     enum Tab: String {
         case goals, packs, me
+    }
+
+    /// Goals. A debug build can open on another tab with the launch argument `-tab packs` or `-tab me`, for screenshots.
+    private static var firstTab: Tab {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "tab").flatMap(Tab.init(rawValue:)) ?? .goals
+        #else
+        .goals
+        #endif
     }
 }
 
