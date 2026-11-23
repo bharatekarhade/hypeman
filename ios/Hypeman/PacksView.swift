@@ -3,6 +3,29 @@ import OSLog
 import StoreKit
 import SwiftUI
 
+/// The Packs tab: voices made to yell at you, free or bought one at a time.
+struct PacksView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("PACKS")
+                        .font(Theme.display(46))
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Voices made to yell at you.")
+                        .font(Theme.text(14, relativeTo: .subheadline))
+                        .foregroundStyle(Theme.muted)
+                }
+                .padding(.bottom, 8)
+                PackStore()
+            }
+            .padding(EdgeInsets(top: 8, leading: 20, bottom: 24, trailing: 20))
+        }
+        .background(Theme.background)
+        .foregroundStyle(Theme.ink)
+    }
+}
+
 /// The pack store. Anyone can browse it; downloading a paid pack, buying one or restoring purchases asks for sign-in
 /// first and carries on once it's done. Packs download into the voice library; paid ones are bought one at a time.
 struct PackStore: View {

@@ -20,7 +20,7 @@ struct HypemanApp: App {
 
     var body: some Scene {
         WindowGroup {
-            GoalsView()
+            HomeTabs()
         }
         .modelContainer(GoalStore.container)
         .onChange(of: scenePhase) { _, phase in

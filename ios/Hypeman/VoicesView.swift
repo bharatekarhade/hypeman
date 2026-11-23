@@ -67,46 +67,6 @@ struct VoicesSection: View {
     }
 }
 
-/// Your voices and the store on one screen.
-struct VoicesView: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                header
-                    .padding(.bottom, 8)
-                SectionLabel("YOUR VOICES")
-                VoicesSection()
-                SectionLabel("STORE")
-                    .padding(.top, 16)
-                PackStore()
-            }
-            .padding(EdgeInsets(top: 24, leading: 20, bottom: 24, trailing: 20))
-        }
-        .background(Theme.background)
-        .foregroundStyle(Theme.ink)
-    }
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("VOICES")
-                    .font(Theme.display(46))
-                    .accessibilityAddTraits(.isHeader)
-                Text("Pick who yells at you.")
-                    .font(Theme.text(14, relativeTo: .subheadline))
-                    .foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            Button("Done") { dismiss() }
-                .font(Theme.text(16, weight: .bold))
-                .foregroundStyle(Theme.ink)
-                .frame(minWidth: 44, minHeight: 44)
-        }
-    }
-}
-
 /// One voice in the library: a preview button, what it is, and whether it's the one in use.
 struct VoiceRow: View {
     let voice: Motivator

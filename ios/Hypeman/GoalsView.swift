@@ -14,11 +14,7 @@ struct GoalsView: View {
     @State private var showEditor = false
     @State private var showSaveError = false
     @State private var focus: Focus?
-    @State private var voices = Voices.shared
-    @State private var showPacks = false
     @State private var voiceGoal: Goal?
-    @State private var showLock = false
-    @State private var showAccount = false
     @State private var reminderGoal: Goal?
     @State private var quietUntil = QuietMode.until
     /// A tapped notification's goal, waiting for an open sheet to finish closing.
@@ -110,17 +106,8 @@ struct GoalsView: View {
         .fullScreenCover(item: $focus) { focus in
             focusScreen(focus)
         }
-        .sheet(isPresented: $showPacks, onDismiss: startPending) {
-            VoicesView()
-        }
         .sheet(item: $voiceGoal, onDismiss: startPending) { goal in
             VoicePickerSheet(goal: goal)
-        }
-        .sheet(isPresented: $showLock, onDismiss: startPending) {
-            LockSheet()
-        }
-        .sheet(isPresented: $showAccount, onDismiss: startPending) {
-            AccountSheet()
         }
         .sheet(item: $reminderGoal, onDismiss: startPending) { goal in
             ReminderSheet(goal: goal) { date in
@@ -151,14 +138,9 @@ struct GoalsView: View {
         let doneToday = completedGoals.filter { $0.completedAt.map(Calendar.current.isDateInToday) ?? false }.count
         let total = goals.count + doneToday
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top) {
-                Text("TODAY")
-                    .font(Theme.display(46))
-                    // The voice chip truncates first.
-                    .fixedSize()
-                    .accessibilityAddTraits(.isHeader)
-                headerButtons
-            }
+            Text("TODAY")
+                .font(Theme.display(46))
+                .accessibilityAddTraits(.isHeader)
             HStack {
                 Text("\(total) \(total == 1 ? "goal" : "goals") · \(doneToday) done")
                     .font(Theme.text(14, relativeTo: .subheadline))
@@ -170,50 +152,6 @@ struct GoalsView: View {
                 }
             }
         }
-    }
-
-    @ViewBuilder
-    private var headerButtons: some View {
-        Spacer(minLength: 12)
-        Button { showAccount = true } label: {
-            Image(systemName: "person.fill")
-                .font(.system(size: 13, weight: .bold))
-                .frame(width: 36, height: 36)
-                .background(Theme.surface, in: Circle())
-                .overlay(Circle().stroke(Theme.line))
-                .frame(width: 44, height: 44)
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 8)
-        .accessibilityLabel("Account")
-        Button { showLock = true } label: {
-            Image(systemName: "lock.fill")
-                .font(.system(size: 13, weight: .bold))
-                .frame(width: 36, height: 36)
-                .background(Theme.surface, in: Circle())
-                .overlay(Circle().stroke(Theme.line))
-                .frame(width: 44, height: 44)
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 8)
-        .accessibilityLabel("Lock apps")
-        Button { showPacks = true } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "megaphone.fill")
-                    .font(.system(size: 12, weight: .bold))
-                Text(voices.defaultTitle)
-                    .font(Theme.text(13, weight: .bold, relativeTo: .caption))
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 36)
-            .background(Theme.surface, in: Capsule())
-            .overlay(Capsule().stroke(Theme.line))
-            .frame(minHeight: 44)
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 8)
-        .accessibilityLabel("Voices, using \(voices.defaultTitle)")
     }
 
     private var addBar: some View {
@@ -266,11 +204,8 @@ struct GoalsView: View {
     private func startFromNotification(_ goalID: UUID?) {
         guard let goalID else { return }
         NotificationRouter.shared.goalToStart = nil
-        if showPacks || showLock || showAccount || reminderGoal != nil || voiceGoal != nil {
+        if reminderGoal != nil || voiceGoal != nil {
             pendingStart = goalID
-            showPacks = false
-            showLock = false
-            showAccount = false
             reminderGoal = nil
             voiceGoal = nil
         } else {

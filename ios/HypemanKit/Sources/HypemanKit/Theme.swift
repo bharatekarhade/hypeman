@@ -25,6 +25,8 @@ public enum Theme {
         traits.userInterfaceStyle == .dark ? UIColor(Color(hex: 0x0E0E0C)).withAlphaComponent(0.75) : .white
     })
     public static let chipInk = Color(light: 0x0E0E0C, dark: 0xF5F3EE)
+    /// The picked tab: hazard yellow in dark mode; ink in light, where yellow on the pale ground is hard to read.
+    public static let selection = Color(light: 0x0E0E0C, dark: 0xFFD400)
 
     /// Anton, for headlines, buttons and timers. Always uppercase in the design.
     public static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
