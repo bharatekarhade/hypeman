@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.hypeman.app</string>
+		<string>group.dev.tinyme.hypeman</string>
 	</array>
 </dict>
 </plist>
