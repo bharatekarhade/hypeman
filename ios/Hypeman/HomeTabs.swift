@@ -4,6 +4,7 @@ import SwiftUI
 /// The three tabs (decision 5): Goals, the day; Packs, the store; Me, the account and settings.
 struct HomeTabs: View {
     @State private var tab = HomeTabs.firstTab
+    @State private var sheets = TabSheets()
 
     var body: some View {
         TabView(selection: $tab) {
@@ -21,6 +22,14 @@ struct HomeTabs: View {
                 .tag(Tab.me)
         }
         .tint(Theme.selection)
+        .environment(sheets)
+        // A tapped reminder or nag: DO IT on Goals, once any sheet on the other tabs is out of the way.
+        .onChange(of: NotificationRouter.shared.goalToStart, initial: true) { _, goalID in
+            guard let goalID else { return }
+            NotificationRouter.shared.goalToStart = nil
+            tab = .goals
+            sheets.start(goalID)
+        }
     }
 
     enum Tab: String {

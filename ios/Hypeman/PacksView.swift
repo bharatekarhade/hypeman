@@ -93,7 +93,7 @@ struct PackStore: View {
                 showSignIn = false
             }
         }
-        .sheet(isPresented: $showSignIn, onDismiss: resumeAfterSignIn) { AccountSheet() }
+        .tabSheet(isPresented: $showSignIn, onDismiss: resumeAfterSignIn) { AccountSheet() }
         .alert("Something went wrong", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

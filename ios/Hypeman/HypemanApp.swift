@@ -75,8 +75,8 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, S
     }
 }
 
-/// What a tapped notification asks for, until GoalsView acts on it: DO IT for a goal. A tap can arrive before the goal
-/// list is on screen, so it waits here.
+/// What a tapped notification asks for, until the tabs act on it: DO IT for a goal. A tap can arrive before the tabs
+/// are on screen, so it waits here.
 @MainActor
 @Observable
 final class NotificationRouter {

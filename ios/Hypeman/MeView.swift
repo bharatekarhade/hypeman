@@ -27,7 +27,7 @@ struct MeView: View {
         }
         .background(Theme.background)
         .foregroundStyle(Theme.ink)
-        .sheet(isPresented: $showLock) { LockSheet() }
+        .tabSheet(isPresented: $showLock) { LockSheet() }
     }
 
     private var lockRow: some View {

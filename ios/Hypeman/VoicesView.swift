@@ -42,7 +42,7 @@ struct VoicesSection: View {
             }
             .buttonStyle(.plain)
         }
-        .sheet(isPresented: $showRecorder, onDismiss: voices.refresh) { RecordVoiceSheet() }
+        .tabSheet(isPresented: $showRecorder, onDismiss: voices.refresh) { RecordVoiceSheet() }
         .confirmationDialog("Remove \(confirmRemove?.title ?? "this voice")?",
                             isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }),
                             titleVisibility: .visible, presenting: confirmRemove) { voice in

@@ -5,6 +5,7 @@ import SwiftUI
 
 struct GoalsView: View {
     @Environment(\.modelContext) private var context
+    @Environment(TabSheets.self) private var tabSheets
     @Query(filter: #Predicate<Goal> { $0.completedAt == nil }, sort: \Goal.sortIndex) private var goals: [Goal]
     @Query(filter: #Predicate<Goal> { $0.completedAt != nil }, sort: \Goal.completedAt, order: .reverse) private var completedGoals: [Goal]
     @State private var newTitle = ""
@@ -100,7 +101,7 @@ struct GoalsView: View {
         .background(Theme.background)
         .foregroundStyle(Theme.ink)
         .safeAreaInset(edge: .bottom) { addBar }
-        .onChange(of: NotificationRouter.shared.goalToStart, initial: true) { _, goalID in
+        .onChange(of: tabSheets.startRequest, initial: true) { _, goalID in
             startFromNotification(goalID)
         }
         .fullScreenCover(item: $focus) { focus in
@@ -203,7 +204,7 @@ struct GoalsView: View {
     /// screen, so it's closed first and the goal starts once it's gone.
     private func startFromNotification(_ goalID: UUID?) {
         guard let goalID else { return }
-        NotificationRouter.shared.goalToStart = nil
+        tabSheets.startRequest = nil
         if reminderGoal != nil || voiceGoal != nil {
             pendingStart = goalID
             reminderGoal = nil
@@ -400,5 +401,6 @@ private extension View {
 
 #Preview {
     GoalsView()
+        .environment(TabSheets())
         .modelContainer(for: Goal.self, inMemory: true)
 }
