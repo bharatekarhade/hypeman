@@ -61,3 +61,7 @@ the app or the server keeps changes.
 
 Open `ios/Hypeman.xcodeproj` in Xcode. Shared code is in the `ios/HypemanKit` Swift package, and
 `ios/Hypeman.storekit` is the StoreKit configuration file for testing purchases.
+
+The app talks to the server named by the `HYPEMAN_API_BASE_URL` build setting on the app target: `http://localhost:8080`
+for Debug and the production address for Release. A debug build can open on a given tab with the launch argument
+`-tab packs` or `-tab me`.
