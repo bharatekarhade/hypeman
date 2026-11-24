@@ -137,11 +137,19 @@ public struct HypemanAPI: Sendable {
     /// For 202 and 204 responses.
     private struct Empty: Decodable {}
 
+    /// `HypemanAPIBaseURL` from the app's Info.plist, filled in from the `HYPEMAN_API_BASE_URL` build setting. A debug
+    /// build without one (tests, previews) uses a server on this Mac. A release build without one would fail every call,
+    /// so it stops at launch, where the first TestFlight run shows it.
     private static var configuredBaseURL: URL {
-        if let value = Bundle.main.object(forInfoDictionaryKey: "HypemanAPIBaseURL") as? String, let url = URL(string: value) {
+        if let value = Bundle.main.object(forInfoDictionaryKey: "HypemanAPIBaseURL") as? String,
+           let url = URL(string: value), url.host() != nil {
             return url
         }
+        #if DEBUG
         return URL(string: "http://localhost:8080")!
+        #else
+        fatalError("HypemanAPIBaseURL is missing from Info.plist: set HYPEMAN_API_BASE_URL for this build configuration.")
+        #endif
     }
 
     private struct MediaResponse: Decodable {
