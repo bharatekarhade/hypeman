@@ -572,6 +572,7 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				HYPEMAN_API_BASE_URL = "http://localhost:8080";
 				INFOPLIST_FILE = "Hypeman/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Hypeman;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -599,6 +600,7 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				HYPEMAN_API_BASE_URL = "https://api.hypeman.app";
 				INFOPLIST_FILE = "Hypeman/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Hypeman;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;

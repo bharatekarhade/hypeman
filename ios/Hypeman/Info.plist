@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>HypemanAPIBaseURL</key>
-	<string>http://localhost:8080</string>
+	<string>$(HYPEMAN_API_BASE_URL)</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Hypeman records your own voice to yell at you.</string>
 	<key>NSAppTransportSecurity</key>
