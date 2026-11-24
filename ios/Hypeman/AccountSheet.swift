@@ -280,9 +280,9 @@ private final class AppleReauthorization: NSObject, ASAuthorizationControllerDel
     }
 }
 
-/// The legal links. The terms are Apple's standard EULA until Hypeman has its own; the privacy policy address is a
-/// placeholder to replace before submitting.
+/// The legal links. The terms are Apple's standard EULA until Hypeman has its own. The privacy policy is served by the
+/// API itself, so it lives wherever the build's API address points.
 enum Legal {
     static let terms = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
-    static let privacy = URL(string: "https://hypeman.app/privacy")!
+    static let privacy = HypemanAPI.shared.baseURL.appending(path: "privacy")
 }
