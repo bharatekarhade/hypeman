@@ -83,6 +83,8 @@ class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
                         // The admin page itself; everything it does goes through /v1/admin/** and needs the admin token.
                         .requestMatchers(HttpMethod.GET, "/admin/**").permitAll()
+                        // The privacy policy, which App Review needs reachable without signing in.
+                        .requestMatchers(HttpMethod.GET, "/privacy", "/privacy.html").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults()).authenticationEntryPoint(unauthorized))
                 .exceptionHandling(errors -> errors
