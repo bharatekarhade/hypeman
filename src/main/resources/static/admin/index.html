@@ -112,7 +112,22 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .slot .caption { margin: 0; font-weight: 500; }
 .slot form { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .slot label { font-size: 13px; }
-.slot input[type=file] { height: auto; padding: 8px; }
+/* The video picker: the browser's file input stays underneath for the keyboard and screen readers, drawn as a drop box. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.picker { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 12px; border: 1px dashed var(--field-line); border-radius: 10px; background: var(--ground); cursor: pointer; font-weight: 400; }
+.picker:hover, .picker.over { border-color: var(--accent); }
+.picker.over { background: var(--surface); }
+.picker:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.picker:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+.picker .pick { flex-shrink: 0; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--surface); font-weight: 700; }
+.picker .chosen { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.picker .file { display: flex; gap: 6px; min-width: 0; }
+.picker .size { flex-shrink: 0; color: var(--muted); white-space: nowrap; }
+/* Once a video is picked its name gets a line of its own, so a narrow card still shows most of it. */
+.picker.has-file { flex-direction: column; align-items: flex-start; gap: 8px; }
+.picker.has-file .file { width: 100%; }
+.picker.has-file { border-style: solid; }
+.picker.has-file .chosen { color: var(--ink); font-weight: 500; }
 .slot .problem { font-size: 13px; font-weight: 500; }
 .slot progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .slot .note { font-size: 13px; }
@@ -565,12 +580,40 @@ function uploadForm(packId, role, clip) {
     caption.maxLength = MAX_CAPTION_LENGTH;
     caption.value = clip?.caption ?? '';
 
-    const fileLabel = element('label', '', 'Video (MP4 or MOV, vertical, up to 10\u00a0s)');
+    const fileLabel = element('label', '', 'Video');
     fileLabel.htmlFor = fileId;
-    const file = element('input');
+    const file = element('input', 'sr-only');
     file.id = fileId;
     file.type = 'file';
     file.accept = 'video/mp4,video/quicktime,.mp4,.mov';
+    const chosenName = element('span', 'chosen');
+    const chosenSize = element('span', 'size');
+    const picker = element('label', 'picker');
+    const info = element('span', 'file');
+    info.append(chosenName, chosenSize);
+    picker.append(file, element('span', 'pick', 'Choose video'), info);
+    const rules = element('span', 'note muted', 'MP4 or MOV, vertical, up to 10\u00a0s and 100\u00a0MB.');
+    const showChosen = () => {
+        const chosen = file.files[0];
+        // Only the name shortens, so the size always shows.
+        chosenName.textContent = chosen ? chosen.name : 'or drop it here';
+        chosenSize.textContent = chosen ? `${(chosen.size / 1024 / 1024).toFixed(1)}\u00a0MB` : '';
+        picker.classList.toggle('has-file', Boolean(chosen));
+    };
+    showChosen();
+    file.addEventListener('change', showChosen);
+    picker.addEventListener('dragover', event => {
+        event.preventDefault();
+        if (!file.disabled) picker.classList.add('over');
+    });
+    picker.addEventListener('dragleave', () => picker.classList.remove('over'));
+    picker.addEventListener('drop', event => {
+        event.preventDefault();
+        picker.classList.remove('over');
+        if (file.disabled || event.dataTransfer.files.length === 0) return;
+        file.files = event.dataTransfer.files;
+        showChosen();
+    });
 
     const problem = element('span', 'problem bad');
     problem.setAttribute('role', 'alert');
@@ -583,7 +626,7 @@ function uploadForm(packId, role, clip) {
     const button = element('button', 'quiet', clip ? 'Replace clip' : 'Upload clip');
     button.type = 'submit';
 
-    form.append(captionLabel, caption, fileLabel, file, problem, progress, note, button);
+    form.append(captionLabel, caption, fileLabel, picker, rules, problem, progress, note, button);
 
     const showProblem = text => {
         problem.textContent = text ?? '';
@@ -617,6 +660,7 @@ function uploadForm(packId, role, clip) {
             note.textContent = 'Uploaded. Checking the video…';
             await api.call('POST', `/clips/${encodeURIComponent(upload.clipId)}/complete`);
             file.value = '';
+            showChosen();
             progress.hidden = true;
             note.textContent = '';
             button.textContent = 'Replace clip';
