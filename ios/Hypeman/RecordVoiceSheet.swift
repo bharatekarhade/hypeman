@@ -2,7 +2,7 @@ import HypemanKit
 import OSLog
 import SwiftUI
 
-/// The user's own voice (MV-05): a recording for any of the four moments, each up to 10 seconds with its line. Moments
+/// The user's own voice (MV-05): a recording for any of the four moments, each up to 15 seconds with its line. Moments
 /// left empty fall back to the default pack (MV-04). Saving makes it the default voice.
 struct RecordVoiceSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -133,7 +133,7 @@ private struct MomentRecorder: View {
                     Button { recorder.stop() } label: {
                         TimelineView(.periodic(from: started, by: 0.1)) { context in
                             let elapsed = min(context.date.timeIntervalSince(started), YellRecorder.maxDuration)
-                            Label(String(format: "Stop · %.0f / 10 s", elapsed.rounded(.down)), systemImage: "stop.fill")
+                            Label(String(format: "Stop · %.0f / %.0f s", elapsed.rounded(.down), YellRecorder.maxDuration), systemImage: "stop.fill")
                                 .monospacedDigit()
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)

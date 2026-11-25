@@ -2,7 +2,7 @@ import AVFoundation
 import HypemanKit
 import SwiftUI
 
-/// The microphone, recording AAC into a temporary .m4a, up to 10 seconds: one clip of the user's own voice.
+/// The microphone, recording AAC into a temporary .m4a, up to 15 seconds: one clip of the user's own voice.
 @MainActor
 @Observable
 final class YellRecorder {
@@ -12,7 +12,7 @@ final class YellRecorder {
         case recorded(URL, duration: TimeInterval)
     }
 
-    static let maxDuration: TimeInterval = 10
+    static let maxDuration = TimeInterval(ClipRole.maxDuration.components.seconds)
     /// Shorter is a slip of the finger, not a yell.
     private static let minDuration: TimeInterval = 0.5
 
