@@ -37,8 +37,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ClipProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(ClipProcessor.class);
-    /** The app's ClipRole.maxDuration is 10 seconds; the slack covers encoder padding. */
-    private static final long MAX_DURATION_MS = 10_500;
+    /** The app's ClipRole.maxDuration is 15 seconds; the slack covers encoder padding. */
+    private static final long MAX_DURATION_MS = 15_500;
 
     private final ClipRepository clipRepository;
     private final MediaStorage mediaStorage;
@@ -74,7 +74,7 @@ public class ClipProcessor {
                 throw new TranscodeException("That video has no sound. A clip needs someone yelling in it.", null);
             }
             if (probe.durationMs() > MAX_DURATION_MS) {
-                throw new TranscodeException("Clips can be up to 10 seconds; this one is " + Math.round(probe.durationMs() / 1000.0) + ".", null);
+                throw new TranscodeException("Clips can be up to 15 seconds; this one is " + Math.round(probe.durationMs() / 1000.0) + ".", null);
             }
             Outputs outputs = transcoder.transcode(source, workDir, probe.durationMs());
             String videoKey = processedKey(sourceKey, "video", "mp4");

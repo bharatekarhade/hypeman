@@ -247,13 +247,13 @@ class PackServiceTests {
     }
 
     @Test
-    void aClipOverTenSecondsFailsWithTheReason() {
-        when(transcoder.probe(any())).thenReturn(new Probe(14_200, true, true));
+    void aClipOverFifteenSecondsFailsWithTheReason() {
+        when(transcoder.probe(any())).thenReturn(new Probe(16_200, true, true));
 
         Clip clip = processedClip();
 
         assertThat(clip.getStatus()).isEqualTo(ClipStatus.FAILED);
-        assertThat(clip.getFailureReason()).isEqualTo("Clips can be up to 10 seconds; this one is 14.");
+        assertThat(clip.getFailureReason()).isEqualTo("Clips can be up to 15 seconds; this one is 16.");
         assertThat(clip.getVideoKey()).isNull();
     }
 
