@@ -496,7 +496,7 @@ class PurchaseTests {
         Map<String, Object> claims = new LinkedHashMap<>();
         claims.put("transactionId", "txn-" + UUID.randomUUID());
         claims.put("originalTransactionId", "txn-" + UUID.randomUUID());
-        claims.put("bundleId", "com.hypeman.app");
+        claims.put("bundleId", "dev.tinyme.hypeman");
         claims.put("productId", productId);
         claims.put("purchaseDate", Instant.now().toEpochMilli());
         claims.put("signedDate", Instant.now().toEpochMilli());
@@ -514,7 +514,7 @@ class PurchaseTests {
     private static Map<String, Object> notificationClaims(String signedTransaction, String environment) {
         return Map.of("notificationType", "DID_RENEW", "notificationUUID", UUID.randomUUID().toString(), "version", "2.0",
                 "signedDate", Instant.now().toEpochMilli(),
-                "data", Map.of("environment", environment, "bundleId", "com.hypeman.app", "signedTransactionInfo", signedTransaction));
+                "data", Map.of("environment", environment, "bundleId", "dev.tinyme.hypeman", "signedTransactionInfo", signedTransaction));
     }
 
     /** Shaped like Apple's, but signed by nobody: Xcode's StoreKit testing works the same way. */

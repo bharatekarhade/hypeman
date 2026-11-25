@@ -14,7 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 class TransactionVerifierTests {
 
     private static final String XCODE_PACK = jws("""
-            {"transactionId": "1", "originalTransactionId": "1", "bundleId": "com.hypeman.app", "productId": "com.hypeman.pack.coach",
+            {"transactionId": "1", "originalTransactionId": "1", "bundleId": "dev.tinyme.hypeman", "productId": "com.hypeman.pack.coach",
              "purchaseDate": 1800000000000, "signedDate": 1800000000000, "type": "Non-Consumable", "environment": "Xcode",
              "appAccountToken": "0192d1a4-0000-7000-8000-000000000001"}""");
 
@@ -42,14 +42,14 @@ class TransactionVerifierTests {
     @Test
     void productionIsRefusedUntilTheAppAppleIdIsSet() {
         String production = jws("""
-                {"transactionId": "1", "originalTransactionId": "1", "bundleId": "com.hypeman.app", "productId": "x.y",
+                {"transactionId": "1", "originalTransactionId": "1", "bundleId": "dev.tinyme.hypeman", "productId": "x.y",
                  "purchaseDate": 1800000000000, "signedDate": 1800000000000, "environment": "Production"}""");
 
         assertThatThrownBy(() -> verifier(false, null).verifyTransaction(production)).isInstanceOf(ApplicationException.class);
     }
 
     private static TransactionVerifier verifier(boolean acceptXcode, Long appAppleId) {
-        return new TransactionVerifier(new AppStoreProperties("com.hypeman.app", appAppleId, acceptXcode),
+        return new TransactionVerifier(new AppStoreProperties("dev.tinyme.hypeman", appAppleId, acceptXcode),
                 JsonMapper.builder().build());
     }
 

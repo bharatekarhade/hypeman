@@ -63,7 +63,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 @ActiveProfiles("local")
 class AuthFlowTests {
 
-    private static final String APPLE_CLIENT_ID = "com.hypeman.app";
+    private static final String APPLE_CLIENT_ID = "dev.tinyme.hypeman";
     private static final RSAKey PROVIDER_KEY = generateKey();
     private static final NimbusJwtEncoder PROVIDER = new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(PROVIDER_KEY)));
     private static final FakeAppleServer APPLE = new FakeAppleServer(APPLE_CLIENT_ID,
@@ -130,16 +130,6 @@ class AuthFlowTests {
                 {"identityToken": "%s", "nonce": "a-different-nonce", "deviceId": "%s"}""".formatted(token, UUID.randomUUID()));
 
         assertError(result, HttpStatus.UNAUTHORIZED, "INVALID_IDENTITY_TOKEN");
-    }
-
-    @Test
-    void appleSignInAcceptsThePersonalTeamBuild() throws Exception {
-        String token = appleToken(newSubject(), "nonce", "com.bharatekarhade.hypeman");
-
-        MvcTestResult result = post("/v1/auth/apple", """
-                {"identityToken": "%s", "nonce": "nonce", "deviceId": "%s"}""".formatted(token, UUID.randomUUID()));
-
-        assertThat(result).hasStatusOk();
     }
 
     @Test
