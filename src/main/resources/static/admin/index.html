@@ -592,7 +592,7 @@ function uploadForm(packId, role, clip) {
     const info = element('span', 'file');
     info.append(chosenName, chosenSize);
     picker.append(file, element('span', 'pick', 'Choose video'), info);
-    const rules = element('span', 'note muted', 'MP4 or MOV, vertical, up to 10\u00a0s and 100\u00a0MB.');
+    const rules = element('span', 'note muted', 'MP4 or MOV, vertical, up to 15\u00a0s and 100\u00a0MB.');
     const showChosen = () => {
         const chosen = file.files[0];
         // Only the name shortens, so the size always shows.
