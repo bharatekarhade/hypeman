@@ -28,7 +28,7 @@ public enum AppLock {
     private static var store: ManagedSettingsStore {
         ManagedSettingsStore(named: ManagedSettingsStore.Name("hypeman"))
     }
-    private static let log = Logger(subsystem: "com.hypeman.app", category: "AppLock")
+    private static let log = Logger(subsystem: "dev.tinyme.hypeman", category: "AppLock")
 
     /// The apps, categories and sites to lock. Empty means the lock is off.
     public static var selection: FamilyActivitySelection {

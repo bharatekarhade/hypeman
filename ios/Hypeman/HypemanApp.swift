@@ -45,7 +45,7 @@ struct HypemanApp: App {
 final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, Sendable {
     static let shared = NotificationPresenter()
 
-    private let log = Logger(subsystem: "com.hypeman.app", category: "NotificationPresenter")
+    private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "NotificationPresenter")
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
         -> UNNotificationPresentationOptions {

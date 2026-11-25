@@ -25,7 +25,7 @@ public final class Store {
     private let account: Account
     private let api: HypemanAPI
     @ObservationIgnored private var updates: Task<Void, Never>?
-    private let log = Logger(subsystem: "com.hypeman.app", category: "Store")
+    private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "Store")
 
     public init(account: Account, api: HypemanAPI) {
         self.account = account

@@ -38,7 +38,7 @@ public final class Account {
     @ObservationIgnored private var refreshing: Task<Session, Error>?
     /// Bumped on every sign-in and sign-out, so work started for an earlier session can't touch the current one.
     @ObservationIgnored private var generation = 0
-    private let log = Logger(subsystem: "com.hypeman.app", category: "Account")
+    private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "Account")
 
     public init(api: HypemanAPI, store: SessionStore, now: @escaping @Sendable () -> Date = { .now }) {
         self.api = api
@@ -172,8 +172,8 @@ public extension APIError {
 /// The session in the Keychain, readable once the phone has been unlocked after a restart and never restored to
 /// another device.
 public struct KeychainSessionStore: SessionStore {
-    private static let service = "com.hypeman.app.account"
-    private let log = Logger(subsystem: "com.hypeman.app", category: "KeychainSessionStore")
+    private static let service = "dev.tinyme.hypeman.account"
+    private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "KeychainSessionStore")
 
     public init() {}
 

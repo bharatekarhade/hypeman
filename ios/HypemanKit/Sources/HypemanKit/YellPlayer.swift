@@ -16,7 +16,7 @@ public final class YellPlayer {
     public private(set) var nowPlaying: ResolvedClip?
 
     @ObservationIgnored private var endObserver: (any NSObjectProtocol)?
-    @ObservationIgnored private let log = Logger(subsystem: "com.hypeman.app", category: "YellPlayer")
+    @ObservationIgnored private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "YellPlayer")
 
     /// @param motivatorID the goal's own motivator, if it has one
     public func play(_ role: ClipRole, motivatorID: String? = nil) {

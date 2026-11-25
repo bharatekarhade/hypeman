@@ -11,7 +11,7 @@ struct RecordVoiceSheet: View {
     @State private var captions: [ClipRole: String] = [:]
     @State private var failure: String?
 
-    private let log = Logger(subsystem: "com.hypeman.app", category: "RecordVoiceSheet")
+    private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "RecordVoiceSheet")
 
     var body: some View {
         ScrollView {

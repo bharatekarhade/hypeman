@@ -34,7 +34,7 @@ struct AccountSection: View {
     @State private var confirmDelete = false
     @State private var failure: String?
 
-    private let log = Logger(subsystem: "com.hypeman.app", category: "AccountSection")
+    private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "AccountSection")
 
     var body: some View {
         Group {

@@ -21,7 +21,7 @@ struct GoalsView: View {
     /// A tapped notification's goal, waiting for an open sheet to finish closing.
     @State private var pendingStart: UUID?
 
-    private let log = Logger(subsystem: "com.hypeman.app", category: "GoalsView")
+    private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "GoalsView")
 
     var body: some View {
         List {

@@ -15,7 +15,7 @@ public enum Reminders {
     public static let category = "GOAL_REMINDER"
     public static let snoozeAction = "SNOOZE"
 
-    private static let log = Logger(subsystem: "com.hypeman.app", category: "Reminders")
+    private static let log = Logger(subsystem: "dev.tinyme.hypeman", category: "Reminders")
 
     /// Asks once; afterwards iOS answers from the user's choice without showing anything.
     @discardableResult

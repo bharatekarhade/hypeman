@@ -39,7 +39,7 @@ struct PackStore: View {
     @State private var showSignIn = false
     @State private var afterSignIn: StoreAction?
 
-    private let log = Logger(subsystem: "com.hypeman.app", category: "PackStore")
+    private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "PackStore")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

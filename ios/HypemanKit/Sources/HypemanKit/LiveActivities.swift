@@ -27,7 +27,7 @@ public struct GoalActivityAttributes: ActivityAttributes {
 /// so finishing, undoing or deleting a goal anywhere ends its activity. Each start of a goal gets one activity: once the
 /// user swipes it away (or iOS ends it after hours), it stays gone until the goal is started afresh (DI-04).
 public enum LiveActivities {
-    private static let log = Logger(subsystem: "com.hypeman.app", category: "LiveActivities")
+    private static let log = Logger(subsystem: "dev.tinyme.hypeman", category: "LiveActivities")
     private static let shownKey = "LiveActivities.shown"
 
     /// One start of one goal. Undoing a completion clears startedAt, so starting again is a new session.

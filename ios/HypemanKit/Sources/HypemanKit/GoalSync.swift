@@ -30,7 +30,7 @@ public final class GoalSync {
     @ObservationIgnored private var runAgain = false
     @ObservationIgnored private var scheduled: Task<Void, Never>?
     @ObservationIgnored private var editObserver: (any NSObjectProtocol)?
-    private let log = Logger(subsystem: "com.hypeman.app", category: "GoalSync")
+    private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "GoalSync")
 
     public init(account: Account, api: HypemanAPI, container: ModelContainer, defaults: UserDefaults = .standard) {
         self.account = account

@@ -10,7 +10,7 @@ struct VoicesSection: View {
     @State private var confirmRemove: Motivator?
     @State private var failure: String?
 
-    private let log = Logger(subsystem: "com.hypeman.app", category: "VoicesSection")
+    private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "VoicesSection")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
