@@ -482,7 +482,7 @@ newForm.addEventListener('submit', async event => {
 // ---- pack screen ----
 
 const ROLE_HINTS = {
-    START: 'Plays when they tap DO IT. Keep it 3–5 s.',
+    START: 'Plays when they tap DO IT. Keep it 3–5\u00a0s.',
     REMINDER: "Plays at the goal's reminder time.",
     NAG: "Plays while the goal still isn't started.",
     CONGRATS: 'Plays when they finish.',
@@ -565,7 +565,7 @@ function uploadForm(packId, role, clip) {
     caption.maxLength = MAX_CAPTION_LENGTH;
     caption.value = clip?.caption ?? '';
 
-    const fileLabel = element('label', '', 'Video (MP4 or MOV, vertical, up to 10 s)');
+    const fileLabel = element('label', '', 'Video (MP4 or MOV, vertical, up to 10\u00a0s)');
     fileLabel.htmlFor = fileId;
     const file = element('input');
     file.id = fileId;
