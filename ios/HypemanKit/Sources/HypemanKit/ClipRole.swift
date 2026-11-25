@@ -5,5 +5,5 @@ public enum ClipRole: String, CaseIterable, Codable, Sendable {
     case nag = "NAG"
     case congrats = "CONGRATS"
 
-    public static let maxDuration: Duration = .seconds(10)
+    public static let maxDuration: Duration = .seconds(15)
 }
