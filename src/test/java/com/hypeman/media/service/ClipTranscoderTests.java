@@ -57,7 +57,7 @@ class ClipTranscoderTests {
     void transcodingMakesTheFourFilesTheAppNeeds() throws Exception {
         Path source = generate("big.mov", "1440x2560", true, 3);
 
-        Outputs outputs = transcoder.transcode(source, dir, 3_000);
+        Outputs outputs = transcoder.transcode(source, dir, 0, 3_000);
 
         JsonNode video = streams(outputs.video());
         assertThat(codecs(video)).containsExactly("h264", "aac");
@@ -74,9 +74,20 @@ class ClipTranscoderTests {
 
     @Test
     void aSmallVideoIsNotScaledUp() throws Exception {
-        Outputs outputs = transcoder.transcode(generate("small.mp4", "360x640", true, 1), dir, 1_000);
+        Outputs outputs = transcoder.transcode(generate("small.mp4", "360x640", true, 1), dir, 0, 1_000);
 
         assertThat(streams(outputs.video()).path("streams").get(0).path("height").asInt()).isEqualTo(640);
+    }
+
+    @Test
+    void onlyTheChosenPartIsKept() throws Exception {
+        Path source = generate("long.mp4", "720x1280", true, 8);
+
+        Outputs outputs = transcoder.transcode(source, dir, 2_500, 3_000);
+
+        assertThat(transcoder.probe(outputs.video()).durationMs()).isBetween(2_900L, 3_200L);
+        assertThat(transcoder.probe(outputs.audio()).durationMs()).isBetween(2_900L, 3_200L);
+        assertThat(transcoder.probe(outputs.alarm()).durationMs()).isBetween(2_900L, 3_200L);
     }
 
     @Test

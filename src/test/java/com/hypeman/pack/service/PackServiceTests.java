@@ -79,7 +79,7 @@ class PackServiceTests {
     @BeforeEach
     void fakeS3AndFfmpeg() {
         when(transcoder.probe(any())).thenReturn(new Probe(4_200, true, true));
-        when(transcoder.transcode(any(), any(), anyLong()))
+        when(transcoder.transcode(any(), any(), anyLong(), anyLong()))
                 .thenReturn(new Outputs(Path.of("video.mp4"), Path.of("audio.m4a"), Path.of("alarm.caf"), Path.of("thumb.jpg")));
         when(media.presignUpload(anyString(), anyString(), anyLong())).thenAnswer(call -> new PresignedUpload(
                 URI.create("https://hypeman-media-test.s3.ap-northeast-1.amazonaws.com/" + call.getArgument(0)),
@@ -266,7 +266,7 @@ class PackServiceTests {
 
     @Test
     void aVideoFfmpegCannotConvertFailsWithItsReason() {
-        when(transcoder.transcode(any(), any(), anyLong())).thenThrow(new TranscodeException("We couldn't convert that video.", null));
+        when(transcoder.transcode(any(), any(), anyLong(), anyLong())).thenThrow(new TranscodeException("We couldn't convert that video.", null));
 
         assertThat(processedClip().getFailureReason()).isEqualTo("We couldn't convert that video.");
     }

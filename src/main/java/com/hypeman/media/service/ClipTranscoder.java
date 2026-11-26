@@ -54,35 +54,45 @@ public class ClipTranscoder {
 
     /**
      * Writes video.mp4 (H.264 and AAC, at most 1280 tall, ready to stream), audio.m4a, alarm.caf (16-bit PCM, which iOS
-     * takes as a notification sound) and thumb.jpg into {@code outputDir}.
+     * takes as a notification sound) and thumb.jpg into {@code outputDir}, all from the part of the source that starts at
+     * {@code startMs} and lasts {@code lengthMs}.
      *
-     * @param durationMs from {@link #probe}, to take the thumbnail from the middle of short clips
+     * @param startMs  0 for the beginning of the video
+     * @param lengthMs the whole video's length from {@link #probe}, or the trimmed part's; the thumbnail comes from the
+     *                 middle of short clips
      */
-    public Outputs transcode(Path source, Path outputDir, long durationMs) {
+    public Outputs transcode(Path source, Path outputDir, long startMs, long lengthMs) {
         String failed = "We couldn't convert that video. Try exporting it again as an MP4.";
         Path video = outputDir.resolve("video.mp4");
         Path audio = outputDir.resolve("audio.m4a");
         Path alarm = outputDir.resolve("alarm.caf");
         Path thumb = outputDir.resolve("thumb.jpg");
         Path ffmpegLog = outputDir.resolve("ffmpeg.log");
-        run(ffmpeg(source, "-map", "0:v:0", "-map", "0:a:0", "-vf", "scale=-2:'min(1280,trunc(ih/2)*2)'",
+        List<String> part = List.of("-ss", seconds(startMs), "-t", seconds(lengthMs));
+        run(ffmpeg(part, source, "-map", "0:v:0", "-map", "0:a:0", "-vf", "scale=-2:'min(1280,trunc(ih/2)*2)'",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
                 "-af", LOUDNORM, "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
                 "-movflags", "+faststart", "-map_metadata", "-1", video.toString()), ffmpegLog, failed);
-        run(ffmpeg(source, "-map", "0:a:0", "-vn", "-af", LOUDNORM, "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
+        run(ffmpeg(part, source, "-map", "0:a:0", "-vn", "-af", LOUDNORM, "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
                 "-map_metadata", "-1", audio.toString()), ffmpegLog, failed);
-        run(ffmpeg(source, "-map", "0:a:0", "-vn", "-af", LOUDNORM, "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le",
+        run(ffmpeg(part, source, "-map", "0:a:0", "-vn", "-af", LOUDNORM, "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le",
                 "-map_metadata", "-1", alarm.toString()), ffmpegLog, failed);
-        String thumbAt = String.format(Locale.ROOT, "%.3f", Math.min(1.0, durationMs / 2000.0));
-        run(List.of("ffmpeg", "-nostdin", "-y", "-v", "error", "-ss", thumbAt, "-i", source.toString(),
-                "-frames:v", "1", "-vf", "scale=-2:480", "-q:v", "4", thumb.toString()), ffmpegLog, failed);
+        List<String> thumbAt = List.of("-ss", seconds(startMs + Math.min(1_000, lengthMs / 2)));
+        run(ffmpeg(thumbAt, source, "-frames:v", "1", "-vf", "scale=-2:480", "-q:v", "4", thumb.toString()), ffmpegLog, failed);
         return new Outputs(video, audio, alarm, thumb);
     }
 
-    private static List<String> ffmpeg(Path source, String... outputArgs) {
-        List<String> command = new ArrayList<>(List.of("ffmpeg", "-nostdin", "-y", "-v", "error", "-i", source.toString()));
+    /** Input options before -i, so ffmpeg seeks to the part instead of decoding everything before it. */
+    private static List<String> ffmpeg(List<String> inputOptions, Path source, String... outputArgs) {
+        List<String> command = new ArrayList<>(List.of("ffmpeg", "-nostdin", "-y", "-v", "error"));
+        command.addAll(inputOptions);
+        command.addAll(List.of("-i", source.toString()));
         command.addAll(List.of(outputArgs));
         return command;
+    }
+
+    private static String seconds(long ms) {
+        return String.format(Locale.ROOT, "%.3f", ms / 1000.0);
     }
 
     /** Runs a command to completion, its output going to {@code output}; any failure is a TranscodeException. */

@@ -76,7 +76,7 @@ public class ClipProcessor {
             if (probe.durationMs() > MAX_DURATION_MS) {
                 throw new TranscodeException("Clips can be up to 15 seconds; this one is " + Math.round(probe.durationMs() / 1000.0) + ".", null);
             }
-            Outputs outputs = transcoder.transcode(source, workDir, probe.durationMs());
+            Outputs outputs = transcoder.transcode(source, workDir, 0, probe.durationMs());
             String videoKey = processedKey(sourceKey, "video", "mp4");
             String audioKey = processedKey(sourceKey, "audio", "m4a");
             String alarmKey = processedKey(sourceKey, "alarm", "caf");
