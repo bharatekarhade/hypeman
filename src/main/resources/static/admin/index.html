@@ -518,7 +518,7 @@ function element(tag, className, text) {
     return node;
 }
 
-const MAX_CLIP_BYTES = 100 * 1024 * 1024;   // the server's hypeman.media.max-upload-size
+const MAX_CLIP_BYTES = 150 * 1024 * 1024;   // the server's hypeman.media.max-upload-size
 const MAX_CAPTION_LENGTH = 120;
 const CONTENT_TYPES = { mp4: 'video/mp4', mov: 'video/quicktime' };
 
@@ -535,7 +535,7 @@ function clipProblem(file, caption) {
     if (!contentTypeOf(file)) return 'Upload an MP4 or MOV video.';
     if (file.size === 0) return 'That file is empty.';
     if (file.size > MAX_CLIP_BYTES) {
-        return `This video is ${Math.ceil(file.size / 1024 / 1024)} MB; a clip can be up to 100 MB.`;
+        return `This video is ${Math.ceil(file.size / 1024 / 1024)} MB; a clip can be up to 150 MB.`;
     }
     if (!caption) return 'Write what you say in the clip.';
     if (caption.length > MAX_CAPTION_LENGTH) return `Keep the caption to ${MAX_CAPTION_LENGTH} characters or fewer.`;
@@ -592,7 +592,7 @@ function uploadForm(packId, role, clip) {
     const info = element('span', 'file');
     info.append(chosenName, chosenSize);
     picker.append(file, element('span', 'pick', 'Choose video'), info);
-    const rules = element('span', 'note muted', 'MP4 or MOV, vertical, up to 15\u00a0s and 100\u00a0MB.');
+    const rules = element('span', 'note muted', 'MP4 or MOV, vertical, up to 15\u00a0s and 150\u00a0MB.');
     const showChosen = () => {
         const chosen = file.files[0];
         // Only the name shortens, so the size always shows.
