@@ -13,6 +13,7 @@ import com.hypeman.goal.repository.GoalRepository;
 import com.hypeman.pack.model.Clip;
 import com.hypeman.pack.model.ClipRole;
 import com.hypeman.pack.model.ClipStatus;
+import com.hypeman.pack.model.ClipTrim;
 import com.hypeman.pack.model.Pack;
 import com.hypeman.pack.model.PackDownload;
 import com.hypeman.pack.model.PackStatus;
@@ -138,6 +139,24 @@ class MigrationTests {
         transaction.executeWithoutResult(status -> clips.findById(clip).orElseThrow().uploadStarted("packs/a/nag/source.mp4"));
 
         assertThat(clips.findById(clip).orElseThrow().getUpdatedAt()).isAfter(before);
+    }
+
+    @Test
+    void aClipKeepsItsTrim() {
+        UUID clip = clips.save(new Clip(savePack(), ClipRole.START, "Go.")).getId();
+
+        transaction.executeWithoutResult(status -> clips.findById(clip).orElseThrow()
+                .uploadStarted("packs/a/start/source.mp4", new ClipTrim(12_000, 24_500)));
+
+        assertThat(clips.findById(clip).orElseThrow().getTrim()).isEqualTo(new ClipTrim(12_000, 24_500));
+    }
+
+    @Test
+    void aTrimMustEndAfterItStarts() {
+        Clip clip = new Clip(savePack(), ClipRole.START, "Go.");
+        clip.uploadStarted("packs/a/start/source.mp4", new ClipTrim(5_000, 5_000));
+
+        assertThatThrownBy(() -> clips.saveAndFlush(clip)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

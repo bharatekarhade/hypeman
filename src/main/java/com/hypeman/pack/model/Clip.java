@@ -12,7 +12,7 @@ import org.hibernate.annotations.UuidGenerator;
 
 /**
  * One pack's clip for one role. The uploader's original sits at sourceKey; processing fills in the video, audio, alarm
- * sound and thumbnail, or sets FAILED with a reason.
+ * sound and thumbnail, or sets FAILED with a reason. A trim keeps only part of the original.
  */
 @Entity
 @Table(name = "clips")
@@ -30,6 +30,10 @@ public class Clip {
     private String caption;
 
     private String sourceKey;
+
+    private Integer trimStartMs;
+
+    private Integer trimEndMs;
 
     private String videoKey;
 
@@ -86,6 +90,11 @@ public class Clip {
         return sourceKey;
     }
 
+    /** The part of the original to keep, or null for all of it. */
+    public ClipTrim getTrim() {
+        return trimStartMs == null ? null : new ClipTrim(trimStartMs, trimEndMs);
+    }
+
     public String getVideoKey() {
         return videoKey;
     }
@@ -120,7 +129,14 @@ public class Clip {
 
     /** A new original is on its way to sourceKey; anything processed from the previous one no longer applies. */
     public void uploadStarted(String sourceKey) {
+        uploadStarted(sourceKey, null);
+    }
+
+    /** @param trim the part of the new original to keep, or null for all of it */
+    public void uploadStarted(String sourceKey, ClipTrim trim) {
         this.sourceKey = sourceKey;
+        this.trimStartMs = trim == null ? null : trim.startMs();
+        this.trimEndMs = trim == null ? null : trim.endMs();
         this.videoKey = null;
         this.audioKey = null;
         this.alarmKey = null;
