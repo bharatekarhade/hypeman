@@ -128,6 +128,28 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .picker.has-file .file { width: 100%; }
 .picker.has-file { border-style: solid; }
 .picker.has-file .chosen { color: var(--ink); font-weight: 500; }
+/* The trim editor: a preview, and a timeline whose two handles are range inputs laid over one track, so the arrow keys
+   move them too. The yellow bar is the part that's kept. --a, --b and --t are the start, end and playhead, 0 to 1. */
+.editor { display: flex; flex-direction: column; gap: 8px; }
+.editor video { width: 100%; max-height: 320px; border-radius: 10px; background: #000; cursor: pointer; }
+.trim { --a: 0; --b: 1; --t: 0; position: relative; height: 40px; }
+.trim .track, .trim .sel { position: absolute; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; pointer-events: none; }
+.trim .track { left: 8px; right: 8px; background: var(--line); }
+.trim .sel { left: calc(8px + (100% - 16px) * var(--a)); width: calc((100% - 16px) * (var(--b) - var(--a))); background: var(--accent); }
+.trim .head { position: absolute; top: 6px; bottom: 6px; left: calc(8px + (100% - 16px) * var(--t) - 1px); width: 2px; background: var(--ink); pointer-events: none; }
+.trim input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; -webkit-appearance: none; appearance: none; pointer-events: none; }
+.trim input[type=range]:focus-visible { outline: none; }
+.trim input[type=range]::-webkit-slider-runnable-track { height: 100%; background: transparent; }
+.trim input[type=range]::-moz-range-track { background: transparent; }
+.trim input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; pointer-events: auto; width: 16px; height: 34px; margin-top: 3px; border-radius: 5px; border: 2px solid var(--on-accent); background: var(--accent); cursor: ew-resize; }
+.trim input[type=range]::-moz-range-thumb { pointer-events: auto; width: 12px; height: 30px; border-radius: 5px; border: 2px solid var(--on-accent); background: var(--accent); cursor: ew-resize; }
+.trim input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: 2px; }
+.trim input[type=range]:focus-visible::-moz-range-thumb { outline: 2px solid var(--ink); outline-offset: 2px; }
+.trim input[type=range]:disabled::-webkit-slider-thumb { cursor: not-allowed; }
+.trim input.raised { z-index: 1; }
+.trim-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.trim-row button { min-height: 36px; padding: 0 12px; }
+.trim-row .kept { font-weight: 700; }
 .slot .problem { font-size: 13px; font-weight: 500; }
 .slot progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .slot .note { font-size: 13px; }
@@ -542,6 +564,192 @@ function clipProblem(file, caption) {
     return null;
 }
 
+const MAX_CLIP_SECONDS = 15;     // the app's ClipRole.maxDuration
+const MAX_SOURCE_SECONDS = 180;  // the longest video the server will trim
+
+/** 1:05 for 65 seconds; with tenths, 1:05.3. */
+function clock(seconds, tenths = false) {
+    const whole = tenths ? Math.round(seconds * 10) / 10 : Math.round(seconds);
+    const rest = whole % 60;
+    return `${Math.floor(whole / 60)}:${(tenths ? rest.toFixed(1) : String(rest)).padStart(tenths ? 4 : 2, '0')}`;
+}
+
+/** What's wrong with the part chosen to keep, or null. duration is null when the browser couldn't read the video. */
+function trimProblem(duration, start, end) {
+    if (duration == null) return null;
+    if (duration > MAX_SOURCE_SECONDS + 0.5) {
+        return `This video is ${clock(duration)} long. Pick one up to 3 minutes and keep up to 15\u00a0s of it.`;
+    }
+    if (end - start > MAX_CLIP_SECONDS + 0.001) return `Keep up to 15\u00a0s; the part you chose is ${(end - start).toFixed(1)}\u00a0s.`;
+    return null;
+}
+
+/** The trim to send with the upload, in whole milliseconds, or null to keep the whole video. */
+function trimRequest(duration, start, end) {
+    if (duration == null || (start <= 0.05 && end >= duration - 0.05)) return null;
+    const trimStartMs = Math.round(start * 1000);
+    return { trimStartMs, trimEndMs: Math.min(Math.round(end * 1000), trimStartMs + MAX_CLIP_SECONDS * 1000) };
+}
+
+/**
+ * A preview of the picked video with a timeline to choose the part to keep, at most 15 s. The video itself is never
+ * changed here: the server cuts the part out after the whole file is uploaded.
+ */
+function trimEditor(role) {
+    const editor = element('div', 'editor');
+    editor.hidden = true;
+    const video = element('video');
+    video.playsInline = true;
+    video.preload = 'metadata';
+    const trim = element('div', 'trim');
+    const head = element('span', 'head');
+    const handle = (label) => {
+        const input = element('input');
+        input.type = 'range';
+        input.min = '0';
+        input.step = '0.1';
+        input.setAttribute('aria-label', label);
+        return input;
+    };
+    const startInput = handle(`${role}: start of the part to keep`);
+    const endInput = handle(`${role}: end of the part to keep`);
+    trim.append(element('span', 'track'), element('span', 'sel'), head, startInput, endInput);
+    const row = element('div', 'trim-row');
+    const range = element('span', 'muted');
+    const kept = element('span', 'kept');
+    const play = element('button', 'quiet', '▶ Play part');
+    play.type = 'button';
+    const info = element('span');
+    info.append(kept, document.createTextNode(' '), range);
+    row.append(info, play);
+    editor.append(video, trim, row);
+
+    let objectUrl = null;
+    let duration = null;
+    let start = 0;
+    let end = 0;
+    let loading = false;
+    let stopAt = null;
+
+    const show = () => {
+        if (!duration) return;
+        trim.style.setProperty('--a', start / duration);
+        trim.style.setProperty('--b', end / duration);
+        startInput.value = start;
+        endInput.value = end;
+        startInput.setAttribute('aria-valuetext', clock(start, true));
+        endInput.setAttribute('aria-valuetext', clock(end, true));
+        // The handle nearer the end goes on top, so two handles close together can both still be grabbed.
+        startInput.classList.toggle('raised', start > duration / 2);
+        const length = end - start;
+        kept.textContent = `Keeps ${length.toFixed(1)}\u00a0s`;
+        kept.className = 'kept' + (length > MAX_CLIP_SECONDS + 0.001 ? ' bad' : '');
+        range.textContent = `${clock(start, true)}–${clock(end, true)} of ${clock(duration, true)}`;
+    };
+    const showPlayhead = () => {
+        if (duration) trim.style.setProperty('--t', Math.min(1, video.currentTime / duration));
+    };
+    const stop = () => {
+        stopAt = null;
+        video.pause();
+        play.textContent = '▶ Play part';
+    };
+    // timeupdate comes only a few times a second; checking every frame stops playback right at the end handle.
+    const watch = () => {
+        showPlayhead();
+        if (stopAt == null) return;
+        if (video.currentTime >= stopAt || video.ended) {
+            stop();
+            video.currentTime = end;
+            showPlayhead();
+            return;
+        }
+        requestAnimationFrame(watch);
+    };
+    const playPart = () => {
+        if (stopAt != null) {
+            stop();
+            return;
+        }
+        video.currentTime = start;
+        stopAt = end;
+        play.textContent = '■ Stop';
+        video.play().then(() => requestAnimationFrame(watch), () => stop());
+    };
+    play.addEventListener('click', playPart);
+    video.addEventListener('click', playPart);
+    video.addEventListener('seeked', showPlayhead);
+
+    // The handles can't cross, and the part is at least half a second. Widening past 15 s drags the other handle along,
+    // so dragging the end far to the right carries the whole 15 s window there.
+    startInput.addEventListener('input', () => {
+        stop();
+        start = Math.min(Number(startInput.value), end - 0.5);
+        if (end - start > MAX_CLIP_SECONDS) end = start + MAX_CLIP_SECONDS;
+        video.currentTime = start;
+        show();
+    });
+    endInput.addEventListener('input', () => {
+        stop();
+        end = Math.max(Number(endInput.value), start + 0.5);
+        if (end - start > MAX_CLIP_SECONDS) start = end - MAX_CLIP_SECONDS;
+        video.currentTime = end;
+        show();
+    });
+
+    const reset = () => {
+        stop();
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+        video.removeAttribute('src');
+        video.load();
+        duration = null;
+        loading = false;
+        editor.hidden = true;
+    };
+
+    /** Shows the picked video. Resolves once its length is known, or with null if this browser can't read it. */
+    const load = file => new Promise(resolve => {
+        reset();
+        if (!file) {
+            resolve(null);
+            return;
+        }
+        loading = true;
+        objectUrl = URL.createObjectURL(file);
+        video.addEventListener('loadedmetadata', () => {
+            loading = false;
+            duration = Number.isFinite(video.duration) ? video.duration : null;
+            if (duration) {
+                start = 0;
+                end = Math.min(duration, MAX_CLIP_SECONDS);
+                startInput.max = endInput.max = String(duration);
+                show();
+                showPlayhead();
+                editor.hidden = false;
+            }
+            resolve(duration);
+        }, { once: true });
+        video.addEventListener('error', () => {
+            loading = false;
+            duration = null;
+            resolve(null);
+        }, { once: true });
+        video.src = objectUrl;
+    });
+
+    return {
+        element: editor,
+        load,
+        reset,
+        get state() { return { loading, duration, start, end }; },
+        set disabled(value) {
+            for (const field of [startInput, endInput, play]) field.disabled = value;
+            if (value) stop();
+        },
+    };
+}
+
 /**
  * PUTs a file to a signed S3 link with exactly the headers the server signed. XMLHttpRequest rather than fetch, because
  * only it reports upload progress. Resolves when S3 has the file.
@@ -592,7 +800,23 @@ function uploadForm(packId, role, clip) {
     const info = element('span', 'file');
     info.append(chosenName, chosenSize);
     picker.append(file, element('span', 'pick', 'Choose video'), info);
-    const rules = element('span', 'note muted', 'MP4 or MOV, vertical, up to 15\u00a0s and 150\u00a0MB.');
+    const rules = element('span', 'note muted',
+        'MP4 or MOV, vertical, up to 150\u00a0MB. A clip is up to 15\u00a0s; from a longer video (up to 3\u00a0min) you pick the part to keep.');
+    const editor = trimEditor(role);
+    const loadNote = element('span', 'note muted');
+    loadNote.hidden = true;
+    const pickedVideo = async () => {
+        const chosen = file.files[0];
+        loadNote.hidden = true;
+        const duration = await editor.load(chosen && contentTypeOf(chosen) ? chosen : null);
+        if (file.files[0] !== chosen) return;
+        if (chosen && contentTypeOf(chosen) && duration == null) {
+            loadNote.textContent = "This browser can't play that video, so it can't be trimmed here. It uploads whole; up to 15\u00a0s.";
+            loadNote.hidden = false;
+        }
+        const { start, end } = editor.state;
+        showProblem(duration == null ? null : trimProblem(duration, start, end));
+    };
     const showChosen = () => {
         const chosen = file.files[0];
         // Only the name shortens, so the size always shows.
@@ -601,7 +825,10 @@ function uploadForm(packId, role, clip) {
         picker.classList.toggle('has-file', Boolean(chosen));
     };
     showChosen();
-    file.addEventListener('change', showChosen);
+    file.addEventListener('change', () => {
+        showChosen();
+        pickedVideo();
+    });
     picker.addEventListener('dragover', event => {
         event.preventDefault();
         if (!file.disabled) picker.classList.add('over');
@@ -613,6 +840,7 @@ function uploadForm(packId, role, clip) {
         if (file.disabled || event.dataTransfer.files.length === 0) return;
         file.files = event.dataTransfer.files;
         showChosen();
+        pickedVideo();
     });
 
     const problem = element('span', 'problem bad');
@@ -626,7 +854,7 @@ function uploadForm(packId, role, clip) {
     const button = element('button', 'quiet', clip ? 'Replace clip' : 'Upload clip');
     button.type = 'submit';
 
-    form.append(captionLabel, caption, fileLabel, picker, rules, problem, progress, note, button);
+    form.append(captionLabel, caption, fileLabel, picker, rules, editor.element, loadNote, problem, progress, note, button);
 
     const showProblem = text => {
         problem.textContent = text ?? '';
@@ -637,7 +865,9 @@ function uploadForm(packId, role, clip) {
         event.preventDefault();
         const chosen = file.files[0];
         const text = caption.value.trim();
-        const wrong = clipProblem(chosen, text);
+        const { loading, duration, start, end } = editor.state;
+        const wrong = clipProblem(chosen, text)
+            ?? (loading ? 'The video is still loading. Try again in a moment.' : trimProblem(duration, start, end));
         showProblem(wrong);
         if (wrong) return;
         // Uploading again replaces this role's clip; check first when it would replace one that's ready.
@@ -645,12 +875,14 @@ function uploadForm(packId, role, clip) {
         if (current?.status === 'READY' && !confirm(`Replace the ${role} clip? The one there now stops being used.`)) return;
 
         for (const field of [caption, file, button]) field.disabled = true;
+        editor.disabled = true;
         progress.value = 0;
         progress.hidden = false;
         note.textContent = 'Uploading…';
         try {
             const upload = await api.call('POST', `/packs/${encodeURIComponent(packId)}/clips`, {
                 role, caption: text, contentType: contentTypeOf(chosen), sizeBytes: chosen.size,
+                ...trimRequest(duration, start, end),
             });
             await putFile(upload.uploadUrl, upload.headers, chosen, share => {
                 progress.value = share;
@@ -661,6 +893,8 @@ function uploadForm(packId, role, clip) {
             await api.call('POST', `/clips/${encodeURIComponent(upload.clipId)}/complete`);
             file.value = '';
             showChosen();
+            editor.reset();
+            loadNote.hidden = true;
             progress.hidden = true;
             note.textContent = '';
             button.textContent = 'Replace clip';
@@ -671,6 +905,7 @@ function uploadForm(packId, role, clip) {
             showProblem(error instanceof ApiError && error.requestId ? `${error.message} (request ${error.requestId})` : error.message);
         } finally {
             for (const field of [caption, file, button]) field.disabled = false;
+            editor.disabled = false;
         }
     });
     return form;
