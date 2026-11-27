@@ -59,18 +59,19 @@ struct DoneView: View {
     let close: () -> Void
 
     var body: some View {
-        GeometryReader { proxy in
-            VStack(spacing: 0) {
-                if let video = congratsVideo {
-                    YellStage(yell: video, fallbackCaption: congrats, close: close)
-                        .frame(height: (proxy.size.height + proxy.safeAreaInsets.top) * 0.45)
-                    doneBand
-                } else {
-                    hypePanel
-                }
+        VStack(spacing: 0) {
+            if let video = congratsVideo {
+                // The video takes whatever the band and the summary leave, so nothing is pushed off a small screen.
+                YellStage(yell: video, fallbackCaption: congrats, showsCaption: false, close: close)
+                    .frame(minHeight: 200, maxHeight: .infinity)
+                    .ignoresSafeArea(edges: .top)
+                doneBand
+                summary
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                hypePanel
                 summary
             }
-            .ignoresSafeArea(edges: .top)
         }
         .background(Theme.background)
         .foregroundStyle(Theme.ink)
@@ -108,17 +109,22 @@ struct DoneView: View {
         .layoutPriority(1)
     }
 
-    /// Under a congrats video, whose caption is already on the stage: just the big DONE and the stripes.
+    /// Under a congrats video: the big DONE, the line and the stripes, as on the all-yellow screen.
     private var doneBand: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             Text("DONE.")
-                .font(Theme.display(96))
+                .font(Theme.display(110))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
+            Text("“\(congrats)”")
+                .font(Theme.text(20, weight: .bold, relativeTo: .title3))
+                .lineLimit(2)
+                .padding(.top, 4)
+                .padding(.bottom, 18)
             HazardStripes(stripe: 14, first: Theme.onAccent, second: Theme.accent)
                 .frame(height: 14)
         }
-        .padding(EdgeInsets(top: 20, leading: 24, bottom: 20, trailing: 24))
+        .padding(EdgeInsets(top: 18, leading: 24, bottom: 22, trailing: 24))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.accent)
         .foregroundStyle(Theme.onAccent)

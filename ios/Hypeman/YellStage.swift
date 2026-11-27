@@ -8,6 +8,8 @@ struct YellStage: View {
     /// What YellPlayer is playing for this screen, or nil before anything played.
     let yell: ResolvedClip?
     let fallbackCaption: String
+    /// Off on DONE, which shows the line in its own yellow band.
+    var showsCaption = true
     let close: () -> Void
 
     @Environment(\.scenePhase) private var scenePhase
@@ -29,15 +31,17 @@ struct YellStage: View {
                     .frame(maxWidth: 260, maxHeight: 338)
                     .padding(.bottom, 64)
             }
-            Text((yell?.caption ?? fallbackCaption).uppercased())
-                .font(Theme.display(34))
-                .lineLimit(3)
-                .minimumScaleFactor(0.5)
-                .foregroundStyle(Theme.captionInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-                .background(Theme.captionBackground)
+            if showsCaption {
+                Text((yell?.caption ?? fallbackCaption).uppercased())
+                    .font(Theme.display(34))
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.5)
+                    .foregroundStyle(Theme.captionInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 16)
+                    .background(Theme.captionBackground)
+            }
         }
         .overlay(alignment: .top) {
             HStack {
