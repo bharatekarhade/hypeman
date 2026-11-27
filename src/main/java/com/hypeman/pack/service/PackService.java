@@ -9,6 +9,7 @@ import com.hypeman.pack.model.Clip;
 import com.hypeman.pack.model.ClipMedia;
 import com.hypeman.pack.model.ClipRole;
 import com.hypeman.pack.model.ClipStatus;
+import com.hypeman.pack.model.ClipTrim;
 import com.hypeman.pack.model.ClipUpload;
 import com.hypeman.pack.model.ClipUploadedEvent;
 import com.hypeman.pack.model.Pack;
@@ -96,6 +97,13 @@ public class PackService {
      */
     @Transactional
     public ClipUpload requestClipUpload(UUID packId, UUID creatorId, ClipRole role, String caption, String contentType, long sizeBytes) {
+        return requestClipUpload(packId, creatorId, role, caption, contentType, sizeBytes, null);
+    }
+
+    /** @param trim the part of the video to keep, or null for all of it */
+    @Transactional
+    public ClipUpload requestClipUpload(UUID packId, UUID creatorId, ClipRole role, String caption, String contentType, long sizeBytes,
+                                        ClipTrim trim) {
         Pack pack = findPack(packId);
         if (!Objects.equals(creatorId, pack.getCreatorId())) {
             throw new ApplicationException("PACK_NOT_OWNED", "You don't have permission to upload clips for this pack.");
@@ -109,12 +117,18 @@ public class PackService {
         if (!MP4_CONTENT_TYPE.equalsIgnoreCase(contentType) && !QUICKTIME_CONTENT_TYPE.equalsIgnoreCase(contentType)) {
             throw new ApplicationException("UNSUPPORTED_FILE_TYPE", "Upload an MP4 or MOV video.");
         }
+        if (trim != null && (trim.startMs() < 0 || trim.endMs() <= trim.startMs())) {
+            throw new ApplicationException("VALIDATION_FAILED", "The part to keep must start at 0 or later and end after it starts.");
+        }
+        if (trim != null && trim.lengthMs() > ClipTrim.MAX_LENGTH_MS) {
+            throw new ApplicationException("VALIDATION_FAILED", "The part to keep can be up to 15 seconds.");
+        }
         String trimmedCaption = caption.trim();
         Clip clip = clipRepository.findByPackIdAndRole(packId, role)
                 .orElseGet(() -> clipRepository.save(new Clip(packId, role, trimmedCaption)));
         clip.updateCaption(trimmedCaption);
         String extension = QUICKTIME_CONTENT_TYPE.equalsIgnoreCase(contentType) ? "mov" : "mp4";
-        clip.uploadStarted(sourceKey(packId, role, Ids.uuidV7(clock), extension));
+        clip.uploadStarted(sourceKey(packId, role, Ids.uuidV7(clock), extension), trim);
         PresignedUpload upload = mediaStorage.presignUpload(clip.getSourceKey(), contentType, sizeBytes);
         return new ClipUpload(clip.getId(), upload.url(), upload.headers(), upload.expiresAt());
     }

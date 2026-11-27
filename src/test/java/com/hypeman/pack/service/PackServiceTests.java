@@ -23,6 +23,7 @@ import com.hypeman.media.service.MediaStorage.PresignedUpload;
 import com.hypeman.pack.model.Clip;
 import com.hypeman.pack.model.ClipRole;
 import com.hypeman.pack.model.ClipStatus;
+import com.hypeman.pack.model.ClipTrim;
 import com.hypeman.pack.model.ClipUpload;
 import com.hypeman.pack.model.Pack;
 import com.hypeman.pack.model.PackStatus;
@@ -138,6 +139,39 @@ class PackServiceTests {
         assertThat(upload.uploadUrl().getPath()).isEqualTo("/" + key);
         assertThat(upload.headers()).containsEntry("Content-Type", "video/mp4");
         verify(media).presignUpload(eq(key), eq("video/mp4"), eq(SIZE));
+    }
+
+    @Test
+    void anUploadCanKeepJustPartOfTheVideo() {
+        Pack pack = draft();
+
+        ClipUpload upload = service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE, new ClipTrim(30_000, 45_000));
+
+        assertThat(clips.findById(upload.clipId()).orElseThrow().getTrim()).isEqualTo(new ClipTrim(30_000, 45_000));
+    }
+
+    @Test
+    void uploadingAgainWithoutATrimKeepsTheWholeVideo() {
+        Pack pack = draft();
+        service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE, new ClipTrim(0, 5_000));
+
+        ClipUpload again = service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE);
+
+        assertThat(clips.findById(again.clipId()).orElseThrow().getTrim()).isNull();
+    }
+
+    @Test
+    void aTrimMustBeAPartOfUpToFifteenSeconds() {
+        Pack pack = draft();
+
+        for (ClipTrim trim : new ClipTrim[] {new ClipTrim(-1, 4_000), new ClipTrim(4_000, 4_000), new ClipTrim(9_000, 2_000),
+                new ClipTrim(10_000, 25_001)}) {
+            assertFailsWith("VALIDATION_FAILED",
+                    () -> service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE, trim));
+        }
+        assertThat(clips.findByPackIdOrderByRole(pack.getId())).isEmpty();
+        assertThat(service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE, new ClipTrim(10_000, 25_000)))
+                .isNotNull();
     }
 
     @Test

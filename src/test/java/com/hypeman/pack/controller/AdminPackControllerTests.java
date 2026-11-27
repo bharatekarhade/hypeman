@@ -149,6 +149,12 @@ class AdminPackControllerTests {
         assertError(post("/v1/admin/packs/" + packId + "/clips", """
                 {"role": "START", "caption": "Hm.", "contentType": "image/png", "sizeBytes": 1000}"""),
                 HttpStatus.UNPROCESSABLE_CONTENT, "UNSUPPORTED_FILE_TYPE");
+        assertError(post("/v1/admin/packs/" + packId + "/clips", """
+                {"role": "START", "caption": "Hm.", "contentType": "video/mp4", "sizeBytes": 1000, "trimStartMs": 2000}"""),
+                HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED");
+        assertError(post("/v1/admin/packs/" + packId + "/clips", """
+                {"role": "START", "caption": "Hm.", "contentType": "video/mp4", "sizeBytes": 1000, "trimStartMs": 0, "trimEndMs": 20000}"""),
+                HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED");
     }
 
     @Test

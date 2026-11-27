@@ -1,10 +1,12 @@
 package com.hypeman.pack.controller;
 
 import com.hypeman.admin.service.AuditLog;
+import com.hypeman.common.ApplicationException;
 import com.hypeman.pack.model.CatalogPack;
 import com.hypeman.pack.model.Clip;
 import com.hypeman.pack.model.ClipRole;
 import com.hypeman.pack.model.ClipStatus;
+import com.hypeman.pack.model.ClipTrim;
 import com.hypeman.pack.model.ClipUpload;
 import com.hypeman.pack.model.Pack;
 import com.hypeman.pack.model.PackDownloadStats;
@@ -68,10 +70,14 @@ class AdminPackController {
         return ResponseEntity.created(URI.create("/v1/admin/packs/" + pack.getId())).body(AdminPackView.of(new CatalogPack(pack, List.of())));
     }
 
-    /** Step one of a clip: a signed link to PUT the video to. Uploading a role again replaces that role's clip. */
+    /**
+     * Step one of a clip: a signed link to PUT the video to. Uploading a role again replaces that role's clip. With a
+     * trim, only that part of the video becomes the clip.
+     */
     @PostMapping("/packs/{packId}/clips")
     ClipUpload requestUpload(@PathVariable UUID packId, @Valid @RequestBody ClipUploadRequest body) {
-        ClipUpload upload = packs.requestClipUpload(packId, null, body.role(), body.caption(), body.contentType(), body.sizeBytes());
+        ClipUpload upload = packs.requestClipUpload(packId, null, body.role(), body.caption(), body.contentType(), body.sizeBytes(),
+                body.trim());
         audit.record("clip.upload", "pack:" + packId, body.role().name());
         return upload;
     }
@@ -104,8 +110,23 @@ class AdminPackController {
                              @Size(max = 100) String productId) {
     }
 
-    /** The service checks the caption and content type, so its error messages match the creator flow's. */
-    record ClipUploadRequest(@NotNull ClipRole role, String caption, String contentType, @Positive long sizeBytes) {
+    /**
+     * The service checks the caption, content type and trim, so its error messages match the creator flow's.
+     *
+     * @param trimStartMs with trimEndMs, the part of the video to keep; leave both out for all of it
+     */
+    record ClipUploadRequest(@NotNull ClipRole role, String caption, String contentType, @Positive long sizeBytes,
+                             Integer trimStartMs, Integer trimEndMs) {
+
+        ClipTrim trim() {
+            if (trimStartMs == null && trimEndMs == null) {
+                return null;
+            }
+            if (trimStartMs == null || trimEndMs == null) {
+                throw new ApplicationException("VALIDATION_FAILED", "Give both trimStartMs and trimEndMs, or neither.");
+            }
+            return new ClipTrim(trimStartMs, trimEndMs);
+        }
     }
 
     record AdminPackView(UUID id, String slug, String title, String description, boolean isExplicit, boolean isFree,
