@@ -1,4 +1,3 @@
-import AVFoundation
 import HypemanKit
 import SwiftUI
 
@@ -43,49 +42,7 @@ struct DoItView: View {
     }
 
     private var stage: some View {
-        ZStack(alignment: .bottom) {
-            Theme.stage
-            if yell?.isVideo == true {
-                PlayerLayerView(player: YellPlayer.shared.player)
-                    .accessibilityHidden(true)
-            } else {
-                HypeFigure(color: Theme.stageFigure, sparks: Theme.accent)
-                    .frame(maxWidth: 260, maxHeight: 338)
-                    .padding(.bottom, 64)
-            }
-            Text((yell?.caption ?? "Get up. Do it. Now.").uppercased())
-                .font(Theme.display(34))
-                .lineLimit(3)
-                .minimumScaleFactor(0.5)
-                .foregroundStyle(Theme.captionInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-                .background(Theme.captionBackground)
-        }
-        .overlay(alignment: .top) {
-            HStack {
-                Text(yell?.motivatorTitle ?? "Default pack")
-                    .lineLimit(1)
-                    .font(Theme.text(12, weight: .bold, relativeTo: .caption))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Theme.chip, in: Capsule())
-                    .foregroundStyle(Theme.chipInk)
-                Spacer()
-                Button(action: close) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 17, weight: .bold))
-                        .frame(width: 44, height: 44)
-                        .background(Color.black.opacity(0.6), in: Circle())
-                        .foregroundStyle(Color.white)
-                }
-                .accessibilityLabel("Close")
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 52)
-        }
-        .clipped()
+        YellStage(yell: yell, fallbackCaption: "Get up. Do it. Now.", close: close)
     }
 
     /// The START clip YellPlayer is playing: with shuffle, only it knows whose voice was picked.
@@ -102,76 +59,114 @@ struct DoneView: View {
     let close: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 12) {
-                    HypeFigure(color: Theme.accent, armRaised: false)
-                        .frame(width: 40, height: 52)
-                        .frame(width: 56, height: 56, alignment: .bottom)
-                        .background(Theme.onAccent)
-                        .clipShape(Circle())
-                    Text("Hypeman says")
-                        .font(Theme.text(14, weight: .bold, relativeTo: .subheadline))
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                if let video = congratsVideo {
+                    YellStage(yell: video, fallbackCaption: congrats, close: close)
+                        .frame(height: (proxy.size.height + proxy.safeAreaInsets.top) * 0.45)
+                    doneBand
+                } else {
+                    hypePanel
                 }
-                Spacer(minLength: 16)
-                Text("DONE.")
-                    .font(Theme.display(150))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                Text("“\(congrats)”")
-                    .font(Theme.text(20, weight: .bold, relativeTo: .title3))
-                    .padding(.top, 10)
-                    .padding(.bottom, 28)
-                HazardStripes(stripe: 14, first: Theme.onAccent, second: Theme.accent)
-                    .frame(height: 14)
+                summary
             }
-            .padding(EdgeInsets(top: 64, leading: 24, bottom: 28, trailing: 24))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(Theme.accent)
-            .foregroundStyle(Theme.onAccent)
             .ignoresSafeArea(edges: .top)
-            .layoutPriority(1)
-
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 18, weight: .bold))
-                        .accessibilityHidden(true)
-                    Text([goal.title, timeSpent].compactMap { $0 }.joined(separator: " · "))
-                        .font(Theme.text(17, weight: .medium))
-                        .strikethrough()
-                        .foregroundStyle(Theme.muted)
-                }
-                if let next {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionLabel("NEXT UP")
-                        Text(next.title)
-                            .font(Theme.text(21, weight: .bold, relativeTo: .title3))
-                        Button { doNext(next) } label: {
-                            Text("DO IT")
-                                .font(Theme.display(24, relativeTo: .title2))
-                                .kerning(1.4)
-                                .frame(maxWidth: .infinity, minHeight: 52)
-                                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14))
-                                .foregroundStyle(Theme.onAccent)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(EdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18))
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-                }
-                Spacer(minLength: 0)
-                Button("Back to goals", action: close)
-                    .font(Theme.text(15, weight: .bold, relativeTo: .subheadline))
-                    .foregroundStyle(Theme.muted)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
-                    .frame(maxWidth: .infinity)
-            }
-            .padding(EdgeInsets(top: 24, leading: 20, bottom: 8, trailing: 20))
         }
         .background(Theme.background)
         .foregroundStyle(Theme.ink)
+    }
+
+    /// The all-yellow top, for a voice whose congrats clip is only sound.
+    private var hypePanel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                HypeFigure(color: Theme.accent, armRaised: false)
+                    .frame(width: 40, height: 52)
+                    .frame(width: 56, height: 56, alignment: .bottom)
+                    .background(Theme.onAccent)
+                    .clipShape(Circle())
+                Text("Hypeman says")
+                    .font(Theme.text(14, weight: .bold, relativeTo: .subheadline))
+            }
+            Spacer(minLength: 16)
+            Text("DONE.")
+                .font(Theme.display(150))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            Text("“\(congrats)”")
+                .font(Theme.text(20, weight: .bold, relativeTo: .title3))
+                .padding(.top, 10)
+                .padding(.bottom, 28)
+            HazardStripes(stripe: 14, first: Theme.onAccent, second: Theme.accent)
+                .frame(height: 14)
+        }
+        .padding(EdgeInsets(top: 64, leading: 24, bottom: 28, trailing: 24))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Theme.accent)
+        .foregroundStyle(Theme.onAccent)
+        .ignoresSafeArea(edges: .top)
+        .layoutPriority(1)
+    }
+
+    /// Under a congrats video, whose caption is already on the stage: just the big DONE and the stripes.
+    private var doneBand: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("DONE.")
+                .font(Theme.display(96))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            HazardStripes(stripe: 14, first: Theme.onAccent, second: Theme.accent)
+                .frame(height: 14)
+        }
+        .padding(EdgeInsets(top: 20, leading: 24, bottom: 20, trailing: 24))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accent)
+        .foregroundStyle(Theme.onAccent)
+    }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 18, weight: .bold))
+                    .accessibilityHidden(true)
+                Text([goal.title, timeSpent].compactMap { $0 }.joined(separator: " · "))
+                    .font(Theme.text(17, weight: .medium))
+                    .strikethrough()
+                    .foregroundStyle(Theme.muted)
+            }
+            if let next {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionLabel("NEXT UP")
+                    Text(next.title)
+                        .font(Theme.text(21, weight: .bold, relativeTo: .title3))
+                    Button { doNext(next) } label: {
+                        Text("DO IT")
+                            .font(Theme.display(24, relativeTo: .title2))
+                            .kerning(1.4)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14))
+                            .foregroundStyle(Theme.onAccent)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(EdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18))
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+            }
+            Spacer(minLength: 0)
+            Button("Back to goals", action: close)
+                .font(Theme.text(15, weight: .bold, relativeTo: .subheadline))
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(EdgeInsets(top: 24, leading: 20, bottom: 8, trailing: 20))
+    }
+
+    /// The congrats clip, when the voice has it as a video.
+    private var congratsVideo: ResolvedClip? {
+        YellPlayer.shared.nowPlaying.flatMap { $0.role == .congrats && $0.isVideo ? $0 : nil }
     }
 
     private var congrats: String {
@@ -183,26 +178,5 @@ struct DoneView: View {
         guard let startedAt = goal.startedAt, let completedAt = goal.completedAt else { return nil }
         let minutes = max(1, Int((completedAt.timeIntervalSince(startedAt) / 60).rounded()))
         return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
-    }
-}
-
-/// The yell's video, filling the stage. The picture comes from YellPlayer's player, which is already playing the clip.
-private struct PlayerLayerView: UIViewRepresentable {
-    let player: AVPlayer
-
-    func makeUIView(context: Context) -> PlayerView {
-        let view = PlayerView()
-        view.playerLayer.videoGravity = .resizeAspectFill
-        view.playerLayer.player = player
-        return view
-    }
-
-    func updateUIView(_ view: PlayerView, context: Context) {
-        view.playerLayer.player = player
-    }
-
-    final class PlayerView: UIView {
-        override static var layerClass: AnyClass { AVPlayerLayer.self }
-        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
 }
