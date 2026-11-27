@@ -13,6 +13,10 @@ cp .env.example .env    # then fill in the values
 
 This starts the Postgres service from `compose.yaml` on its own, on host port 5433.
 
+`spring-boot:run` turns on the `local` profile, which reads `.env` and uses a throwaway sign-in key. In IntelliJ, run
+**Hypeman (local)** (from `.run/`), which does the same; a plain run of `HypemanApplication` has no profile and stops
+asking for `HYPEMAN_AUTH_SIGNING_KEY`.
+
 To run the production image against that database instead:
 
 ```sh
