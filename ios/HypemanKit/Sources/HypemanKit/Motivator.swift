@@ -138,7 +138,7 @@ public final class MotivatorLibrary: Sendable {
             return Bundle.module.url(forResource: name.deletingPathExtension, withExtension: name.pathExtension)
         }
         let url = folder(motivator.id).appending(path: clip.fileName)
-        return FileManager.default.fileExists(atPath: url.path()) ? url : nil
+        return FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? url : nil
     }
 
     /// Whether a store pack is already downloaded.
@@ -247,7 +247,7 @@ public final class MotivatorLibrary: Sendable {
     }
 
     private func sound(of clip: Motivator.Clip) -> String? {
-        guard let name = clip.soundName, FileManager.default.fileExists(atPath: soundsFolder.appending(path: name).path()) else { return nil }
+        guard let name = clip.soundName, FileManager.default.fileExists(atPath: soundsFolder.appending(path: name).path(percentEncoded: false)) else { return nil }
         return name
     }
 
@@ -281,7 +281,7 @@ public final class MotivatorLibrary: Sendable {
         }
         try fileManager.createDirectory(at: foldersURL, withIntermediateDirectories: true)
         let target = folder(motivator.id)
-        if fileManager.fileExists(atPath: target.path()) {
+        if fileManager.fileExists(atPath: target.path(percentEncoded: false)) {
             _ = try fileManager.replaceItemAt(target, withItemAt: staging)
         } else {
             try fileManager.moveItem(at: staging, to: target)

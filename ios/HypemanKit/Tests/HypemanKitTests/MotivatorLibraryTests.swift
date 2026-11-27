@@ -13,7 +13,9 @@ struct MotivatorLibraryTests {
     let session: URLSession
 
     init() {
-        root = FileManager.default.temporaryDirectory.appending(path: "MotivatorLibraryTests-\(UUID().uuidString)")
+        // A space, like the phone's "Application Support" when there's no App Group, so file paths must not be
+        // percent-encoded.
+        root = FileManager.default.temporaryDirectory.appending(path: "Motivator Library Tests-\(UUID().uuidString)")
         library = MotivatorLibrary(root: root, defaultsSuite: suite)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubServer.self]
@@ -47,6 +49,16 @@ struct MotivatorLibraryTests {
         #expect(voice.clip(for: .reminder)?.fileName == "reminder.mov")
     }
 
+    @Test func installingAPackAgainReplacesIt() async throws {
+        let pack = catalogPack()
+        _ = try await library.install(pack, media: media(for: pack), session: session)
+
+        let voice = try await library.install(pack, media: media(for: pack), session: session)
+
+        #expect(library.all.map(\.id) == [Motivator.builtInID, voice.id])
+        #expect(library.resolve(.start, goalMotivatorID: voice.id).url != nil)
+    }
+
     @Test func aPacksAlarmsBecomeNotificationSounds() async throws {
         let pack = catalogPack()
         let voice = try await library.install(pack, media: media(for: pack), session: session)
@@ -68,7 +80,7 @@ struct MotivatorLibraryTests {
         try await library.install(second, media: media(for: second), session: session)
 
         #expect(Set(library.all.map(\.title)) == ["Default pack", "Leg Day", "Study Buddy"])
-        let sounds = try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "Library/Sounds").path())
+        let sounds = try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "Library/Sounds").path(percentEncoded: false))
         #expect(sounds.count == 4)
     }
 
@@ -81,7 +93,7 @@ struct MotivatorLibraryTests {
 
         #expect(library.defaultID == Motivator.builtInID)
         #expect(library.all.map(\.id) == [Motivator.builtInID])
-        #expect(try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "Library/Sounds").path()).isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "Library/Sounds").path(percentEncoded: false)).isEmpty)
     }
 
     @Test func aFailedDownloadAddsNothing() async throws {
@@ -156,7 +168,7 @@ struct MotivatorLibraryTests {
         library.migrateActivePack()
 
         #expect(library.defaultID == MotivatorLibrary.packID(packID))
-        #expect(!FileManager.default.fileExists(atPath: legacy.path()))
+        #expect(!FileManager.default.fileExists(atPath: legacy.path(percentEncoded: false)))
         let start = library.resolve(.start, goalMotivatorID: nil)
         #expect(start.caption == "Go.")
         let url = try #require(start.url)
