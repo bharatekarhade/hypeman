@@ -53,6 +53,10 @@ The admin page at `/admin/index.html` drives the pack endpoints from a browser: 
 pack, upload its four clips, publish it, pull it. Uploads go straight to S3, so the media bucket needs a CORS rule that
 allows `PUT` with a `Content-Type` header from the page's address (`http://localhost:8080` locally).
 
+A clip is up to 15 seconds. From a longer video (up to 3 minutes and 150 MB) the page lets you pick the part to keep:
+the whole file is uploaded with the start and end (`trimStartMs`, `trimEndMs`), saved on the clip, and ffmpeg cuts that
+part when it processes the clip, so retrying cuts the same part.
+
 The privacy policy is a static page at `/privacy` (`src/main/resources/static/privacy.html`), open to anyone. The app's
 privacy link is built from its API address, so the page goes live wherever the API does. Change the page whenever what
 the app or the server keeps changes.
