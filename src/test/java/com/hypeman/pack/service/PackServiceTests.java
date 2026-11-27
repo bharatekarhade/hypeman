@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -292,6 +293,62 @@ class PackServiceTests {
     }
 
     @Test
+    void aTrimmedClipKeepsOnlyItsPartOfALongerVideo() {
+        when(transcoder.probe(any())).thenReturn(new Probe(60_000, true, true));
+
+        Clip clip = processedClip(new ClipTrim(30_000, 45_000));
+
+        assertThat(clip.getStatus()).isEqualTo(ClipStatus.READY);
+        assertThat(clip.getDurationMs()).isEqualTo(15_000);
+        verify(transcoder).transcode(any(), any(), eq(30_000L), eq(15_000L));
+    }
+
+    @Test
+    void aTrimPastTheEndStopsWhereTheVideoDoes() {
+        when(transcoder.probe(any())).thenReturn(new Probe(60_000, true, true));
+
+        Clip clip = processedClip(new ClipTrim(50_000, 65_000));
+
+        assertThat(clip.getDurationMs()).isEqualTo(10_000);
+        verify(transcoder).transcode(any(), any(), eq(50_000L), eq(10_000L));
+    }
+
+    @Test
+    void aTrimThatStartsAfterTheVideoEndsFails() {
+        when(transcoder.probe(any())).thenReturn(new Probe(20_000, true, true));
+
+        Clip clip = processedClip(new ClipTrim(25_000, 30_000));
+
+        assertThat(clip.getStatus()).isEqualTo(ClipStatus.FAILED);
+        assertThat(clip.getFailureReason()).isEqualTo("The part to keep starts after the video ends. Choose it again.");
+    }
+
+    @Test
+    void aVideoToTrimCanBeUpToThreeMinutes() {
+        when(transcoder.probe(any())).thenReturn(new Probe(200_000, true, true));
+
+        Clip clip = processedClip(new ClipTrim(0, 10_000));
+
+        assertThat(clip.getStatus()).isEqualTo(ClipStatus.FAILED);
+        assertThat(clip.getFailureReason()).isEqualTo("Videos to trim can be up to 3 minutes; this one is 3:20.");
+    }
+
+    @Test
+    void retryingATrimmedClipCutsTheSamePart() {
+        when(transcoder.probe(any())).thenReturn(new Probe(60_000, true, true));
+        when(transcoder.transcode(any(), any(), anyLong(), anyLong()))
+                .thenThrow(new RuntimeException("disk full"))
+                .thenReturn(new Outputs(Path.of("video.mp4"), Path.of("audio.m4a"), Path.of("alarm.caf"), Path.of("thumb.jpg")));
+        Clip failed = processedClip(new ClipTrim(5_000, 12_000));
+        assertThat(failed.getStatus()).isEqualTo(ClipStatus.FAILED);
+
+        Clip retried = completeAndWait(failed.getId());
+
+        assertThat(retried.getStatus()).isEqualTo(ClipStatus.READY);
+        verify(transcoder, times(2)).transcode(any(), any(), eq(5_000L), eq(7_000L));
+    }
+
+    @Test
     void aSilentClipFails() {
         when(transcoder.probe(any())).thenReturn(new Probe(4_200, true, false));
 
@@ -336,7 +393,7 @@ class PackServiceTests {
         String oldKey = clips.findById(clipId).orElseThrow().getSourceKey();
         service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "New.", "video/mp4", SIZE);
 
-        processor.process(clipId, oldKey);
+        processor.process(clipId, oldKey, null);
 
         Clip clip = clips.findById(clipId).orElseThrow();
         assertThat(clip.getStatus()).isEqualTo(ClipStatus.UPLOADING);
@@ -463,7 +520,11 @@ class PackServiceTests {
 
     /** A START clip in a new draft, uploaded and through processing, however that went. */
     private Clip processedClip() {
-        UUID clipId = service.requestClipUpload(draft().getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE).clipId();
+        return processedClip(null);
+    }
+
+    private Clip processedClip(ClipTrim trim) {
+        UUID clipId = service.requestClipUpload(draft().getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE, trim).clipId();
         return completeAndWait(clipId);
     }
 

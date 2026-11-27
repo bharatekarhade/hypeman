@@ -6,6 +6,7 @@ import com.hypeman.media.service.ClipTranscoder.Probe;
 import com.hypeman.media.service.ClipTranscoder.TranscodeException;
 import com.hypeman.media.service.MediaStorage;
 import com.hypeman.pack.model.Clip;
+import com.hypeman.pack.model.ClipTrim;
 import com.hypeman.pack.model.ClipUploadedEvent;
 import com.hypeman.pack.repository.ClipRepository;
 import jakarta.annotation.PreDestroy;
@@ -14,6 +15,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -39,6 +41,8 @@ public class ClipProcessor {
     private static final Logger log = LoggerFactory.getLogger(ClipProcessor.class);
     /** The app's ClipRole.maxDuration is 15 seconds; the slack covers encoder padding. */
     private static final long MAX_DURATION_MS = 15_500;
+    /** A video to trim can be longer, but not so long that converting a part of it gets slow. */
+    private static final long MAX_SOURCE_MS = 180_500;
 
     private final ClipRepository clipRepository;
     private final MediaStorage mediaStorage;
@@ -57,10 +61,11 @@ public class ClipProcessor {
     /** Only after commit, so the queue never sees a clip whose PROCESSING status was rolled back. */
     @TransactionalEventListener
     void onUploaded(ClipUploadedEvent event) {
-        queue.execute(() -> process(event.clipId(), event.sourceKey()));
+        queue.execute(() -> process(event.clipId(), event.sourceKey(), event.trim()));
     }
 
-    void process(UUID clipId, String sourceKey) {
+    /** @param trim the part of the original to keep, or null for all of it */
+    void process(UUID clipId, String sourceKey, ClipTrim trim) {
         Path workDir = null;
         try {
             workDir = Files.createTempDirectory("clip-");
@@ -73,10 +78,23 @@ public class ClipProcessor {
             if (!probe.hasAudio()) {
                 throw new TranscodeException("That video has no sound. A clip needs someone yelling in it.", null);
             }
-            if (probe.durationMs() > MAX_DURATION_MS) {
+            long startMs = 0;
+            long lengthMs = probe.durationMs();
+            if (trim == null && probe.durationMs() > MAX_DURATION_MS) {
                 throw new TranscodeException("Clips can be up to 15 seconds; this one is " + Math.round(probe.durationMs() / 1000.0) + ".", null);
             }
-            Outputs outputs = transcoder.transcode(source, workDir, 0, probe.durationMs());
+            if (trim != null) {
+                if (probe.durationMs() > MAX_SOURCE_MS) {
+                    throw new TranscodeException("Videos to trim can be up to 3 minutes; this one is " + minutes(probe.durationMs()) + ".", null);
+                }
+                if (trim.startMs() >= probe.durationMs()) {
+                    throw new TranscodeException("The part to keep starts after the video ends. Choose it again.", null);
+                }
+                startMs = trim.startMs();
+                lengthMs = Math.min(trim.endMs(), probe.durationMs()) - startMs;
+            }
+            Outputs outputs = transcoder.transcode(source, workDir, startMs, lengthMs);
+            long clipLengthMs = lengthMs;
             String videoKey = processedKey(sourceKey, "video", "mp4");
             String audioKey = processedKey(sourceKey, "audio", "m4a");
             String alarmKey = processedKey(sourceKey, "alarm", "caf");
@@ -85,7 +103,7 @@ public class ClipProcessor {
             mediaStorage.upload(audioKey, outputs.audio(), "audio/mp4");
             mediaStorage.upload(alarmKey, outputs.alarm(), "audio/x-caf");
             mediaStorage.upload(thumbKey, outputs.thumb(), "image/jpeg");
-            finish(clipId, sourceKey, clip -> clip.markReady(videoKey, audioKey, alarmKey, thumbKey, (int) probe.durationMs()));
+            finish(clipId, sourceKey, clip -> clip.markReady(videoKey, audioKey, alarmKey, thumbKey, (int) clipLengthMs));
         } catch (TranscodeException e) {
             finish(clipId, sourceKey, clip -> clip.markFailed(e.getMessage()));
         } catch (RuntimeException | IOException e) {
@@ -105,6 +123,12 @@ public class ClipProcessor {
         } catch (RuntimeException e) {
             log.error("Could not record the processing result for clip {}", clipId, e);
         }
+    }
+
+    /** 3:20 for 200 seconds. */
+    private static String minutes(long ms) {
+        long seconds = Math.round(ms / 1000.0);
+        return seconds / 60 + ":" + String.format(Locale.ROOT, "%02d", seconds % 60);
     }
 
     /** packs/P/start/source-A.mov becomes packs/P/start/video-A.mp4, so each upload attempt's files stay together. */

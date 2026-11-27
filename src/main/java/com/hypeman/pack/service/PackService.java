@@ -151,7 +151,7 @@ public class PackService {
             throw new ApplicationException("UPLOAD_NOT_FOUND", "The clip's video hasn't been uploaded yet.");
         }
         clip.markProcessing();
-        events.publishEvent(new ClipUploadedEvent(clip.getId(), clip.getSourceKey()));
+        events.publishEvent(new ClipUploadedEvent(clip.getId(), clip.getSourceKey(), clip.getTrim()));
         return clip;
     }
 
