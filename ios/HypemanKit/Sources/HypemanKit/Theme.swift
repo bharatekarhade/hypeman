@@ -96,20 +96,29 @@ public struct HazardStripes: View {
     }
 }
 
-/// The placeholder hype figure: a head, shoulders and a raised fist, drawn in a 200×260 box.
-public struct HypeFigure: View {
+/// The placeholder hype figure: a head, shoulders and a raised fist, drawn in a 200×260 box. armLift moves the fist
+/// between the shoulder (0) and straight up (1), so the figure can pump it; the sparks show near the top.
+public struct HypeFigure: View, @preconcurrency Animatable {
     private let color: Color
     private let armRaised: Bool
+    private var armLift: Double
     private let sparks: Color?
 
-    public init(color: Color, armRaised: Bool = true, sparks: Color? = nil) {
+    public init(color: Color, armRaised: Bool = true, armLift: Double = 1, sparks: Color? = nil) {
         self.color = color
         self.armRaised = armRaised
+        self.armLift = armLift
         self.sparks = sparks
     }
 
+    public var animatableData: Double {
+        get { armLift }
+        set { armLift = newValue }
+    }
+
     public var body: some View {
-        Canvas { context, size in
+        let lift = armLift
+        return Canvas { context, size in
             let scale = min(size.width / 200, size.height / 260)
             context.translateBy(x: (size.width - 200 * scale) / 2, y: size.height - 260 * scale)
             context.scaleBy(x: scale, y: scale)
@@ -125,16 +134,17 @@ public struct HypeFigure: View {
             if armRaised {
                 var arm = Path()
                 arm.move(to: CGPoint(x: 146, y: 150))
-                arm.addLine(to: CGPoint(x: 178, y: 78))
+                // From out at the shoulder (190, 128) up to the raised fist (178, 78).
+                arm.addLine(to: CGPoint(x: 190 - 12 * lift, y: 128 - 50 * lift))
                 context.stroke(arm, with: .color(color), style: StrokeStyle(lineWidth: 24, lineCap: .round))
             }
-            if let sparks {
+            if let sparks, lift > 0.6 {
                 var lines = Path()
                 lines.move(to: CGPoint(x: 188, y: 54))
                 lines.addLine(to: CGPoint(x: 198, y: 46))
                 lines.move(to: CGPoint(x: 192, y: 74))
                 lines.addLine(to: CGPoint(x: 200, y: 72))
-                context.stroke(lines, with: .color(sparks), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                context.stroke(lines, with: .color(sparks.opacity((lift - 0.6) / 0.4)), style: StrokeStyle(lineWidth: 5, lineCap: .round))
             }
         }
         .aspectRatio(200 / 260, contentMode: .fit)
