@@ -20,6 +20,12 @@ struct GoalsView: View {
     @State private var quietUntil = QuietMode.until
     /// A tapped notification's goal, waiting for an open sheet to finish closing.
     @State private var pendingStart: UUID?
+    /// Goals being checked off: the line is drawn through them before they leave the list.
+    @State private var striking: Set<UUID> = []
+    /// Bumped to fire a haptic: a heavy thud for DO IT, a success buzz for a goal checked off in the list.
+    @State private var kicks = 0
+    @State private var wins = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "GoalsView")
 
@@ -36,10 +42,10 @@ struct GoalsView: View {
             ForEach(goals) { goal in
                 Group {
                     if goal.id == goals.first?.id {
-                        NextCard(goal: goal, doIt: { doIt(goal) })
+                        NextCard(goal: goal, struck: striking.contains(goal.id), doIt: { doIt(goal) })
                             .plainRow(bottom: 8)
                     } else {
-                        GoalRow(goal: goal)
+                        GoalRow(goal: goal, struck: striking.contains(goal.id))
                             .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
                             .listRowBackground(Color.clear)
                             .listRowSeparatorTint(Theme.line)
@@ -101,6 +107,8 @@ struct GoalsView: View {
         .background(Theme.background)
         .foregroundStyle(Theme.ink)
         .safeAreaInset(edge: .bottom) { addBar }
+        .sensoryFeedback(.impact(weight: .heavy), trigger: kicks)
+        .sensoryFeedback(.success, trigger: wins)
         .onChange(of: tabSheets.startRequest, initial: true) { _, goalID in
             startFromNotification(goalID)
         }
@@ -146,6 +154,8 @@ struct GoalsView: View {
                 Text("\(total) \(total == 1 ? "goal" : "goals") · \(doneToday) done")
                     .font(Theme.text(14, relativeTo: .subheadline))
                     .foregroundStyle(Theme.muted)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(reduceMotion ? nil : Motion.snappy, value: total * 1000 + doneToday)
                 Spacer(minLength: 12)
                 QuietMenu(until: quietUntil) { until in
                     QuietMode.set(until, in: context)
@@ -228,6 +238,7 @@ struct GoalsView: View {
 
     private func doIt(_ goal: Goal) {
         if run({ try GoalStore.start(goal.id, in: context) }) {
+            kicks += 1
             YellPlayer.shared.play(.start, motivatorID: goal.motivatorID)
             focus = Focus(goalID: goal.id, finished: false)
         }
@@ -240,9 +251,20 @@ struct GoalsView: View {
         }
     }
 
+    /// Checked off in the list: the line goes through it, then it leaves.
     private func complete(_ goal: Goal) {
-        if run({ try GoalStore.complete(goal.id, in: context) }) {
-            YellPlayer.shared.play(.congrats, motivatorID: goal.motivatorID)
+        guard !striking.contains(goal.id) else { return }
+        wins += 1
+        YellPlayer.shared.play(.congrats, motivatorID: goal.motivatorID)
+        guard !reduceMotion else {
+            run { try GoalStore.complete(goal.id, in: context) }
+            return
+        }
+        withAnimation(.easeOut(duration: 0.25)) { _ = striking.insert(goal.id) }
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            run { try GoalStore.complete(goal.id, in: context) }
+            striking.remove(goal.id)
         }
     }
 
@@ -258,10 +280,11 @@ struct GoalsView: View {
         }
     }
 
+    /// Saves a change, animating the list as goals arrive, leave or move.
     @discardableResult
     private func run(_ action: () throws -> Void) -> Bool {
         do {
-            try action()
+            try withAnimation(reduceMotion ? nil : Motion.snappy) { try action() }
             return true
         } catch {
             log.error("Goal update failed: \(error)")
@@ -281,6 +304,7 @@ private struct Focus: Identifiable {
 
 private struct NextCard: View {
     let goal: Goal
+    var struck = false
     let doIt: () -> Void
 
     var body: some View {
@@ -304,6 +328,7 @@ private struct NextCard: View {
                 Text(goal.title)
                     .font(Theme.text(24, weight: .bold, relativeTo: .title2))
                     .lineSpacing(2)
+                    .struckThrough(struck)
                 Button(action: doIt) {
                     Text("DO IT")
                         .font(Theme.display(26, relativeTo: .title2))
@@ -312,7 +337,7 @@ private struct NextCard: View {
                         .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14))
                         .foregroundStyle(Theme.onAccent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
             }
             .padding(EdgeInsets(top: 16, leading: 18, bottom: 18, trailing: 18))
         }
@@ -323,6 +348,7 @@ private struct NextCard: View {
 
 private struct GoalRow: View {
     let goal: Goal
+    var struck = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -332,6 +358,7 @@ private struct GoalRow: View {
                 .accessibilityHidden(true)
             Text(goal.title)
                 .font(Theme.text(17, weight: .medium))
+                .struckThrough(struck)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let reminderAt = goal.reminderAt {
                 Text(reminderAt, format: .dateTime.hour().minute())
