@@ -13,6 +13,7 @@ struct YellStage: View {
     let close: () -> Void
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -24,15 +25,18 @@ struct YellStage: View {
                     .overlay {
                         if !YellPlayer.shared.isPlaying {
                             replayButton
+                                .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .opacity))
                         }
                     }
+                    .animation(reduceMotion ? Motion.fade : .spring(response: 0.3, dampingFraction: 0.6),
+                               value: YellPlayer.shared.isPlaying)
             } else {
-                HypeFigure(color: Theme.stageFigure, sparks: Theme.accent)
+                PumpingFigure()
                     .frame(maxWidth: 260, maxHeight: 338)
                     .padding(.bottom, 64)
             }
             if showsCaption {
-                Text((yell?.caption ?? fallbackCaption).uppercased())
+                PunchedCaption(text: (yell?.caption ?? fallbackCaption).uppercased())
                     .font(Theme.display(34))
                     .lineLimit(3)
                     .minimumScaleFactor(0.5)

@@ -16,7 +16,7 @@ struct DoItView: View {
                     SectionLabel("NOW")
                     Text(goal.title)
                         .font(Theme.text(22, weight: .bold, relativeTo: .title2))
-                    Text(goal.startedAt ?? .now, style: .timer)
+                    RollingTimer(since: goal.startedAt ?? .now)
                         .font(Theme.display(112))
                         .monospacedDigit()
                         .lineLimit(1)
@@ -31,7 +31,7 @@ struct DoItView: View {
                             .background(Theme.accent, in: RoundedRectangle(cornerRadius: 16))
                             .foregroundStyle(Theme.onAccent)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                 }
                 .padding(EdgeInsets(top: 22, leading: 20, bottom: 12, trailing: 20))
             }
@@ -58,6 +58,8 @@ struct DoneView: View {
     let doNext: (Goal) -> Void
     let close: () -> Void
 
+    @State private var arrived = false
+
     var body: some View {
         VStack(spacing: 0) {
             if let video = congratsVideo {
@@ -73,6 +75,8 @@ struct DoneView: View {
                 summary
             }
         }
+        .onAppear { arrived = true }
+        .sensoryFeedback(.success, trigger: arrived)
         .background(Theme.background)
         .foregroundStyle(Theme.ink)
     }
@@ -94,12 +98,15 @@ struct DoneView: View {
                 .font(Theme.display(150))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
+                .stampIn(delay: 0.1)
             Text("“\(congrats)”")
                 .font(Theme.text(20, weight: .bold, relativeTo: .title3))
                 .padding(.top, 10)
                 .padding(.bottom, 28)
+                .riseIn(delay: 0.4)
             HazardStripes(stripe: 14, first: Theme.onAccent, second: Theme.accent)
                 .frame(height: 14)
+                .wipeIn(delay: 0.3)
         }
         .padding(EdgeInsets(top: 64, leading: 24, bottom: 28, trailing: 24))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -116,13 +123,16 @@ struct DoneView: View {
                 .font(Theme.display(110))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
+                .stampIn(delay: 0.1)
             Text("“\(congrats)”")
                 .font(Theme.text(20, weight: .bold, relativeTo: .title3))
                 .lineLimit(2)
                 .padding(.top, 4)
                 .padding(.bottom, 18)
+                .riseIn(delay: 0.4)
             HazardStripes(stripe: 14, first: Theme.onAccent, second: Theme.accent)
                 .frame(height: 14)
+                .wipeIn(delay: 0.3)
         }
         .padding(EdgeInsets(top: 18, leading: 24, bottom: 22, trailing: 24))
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -154,10 +164,11 @@ struct DoneView: View {
                             .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14))
                             .foregroundStyle(Theme.onAccent)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                 }
                 .padding(EdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18))
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+                .riseIn(delay: 0.55)
             }
             Spacer(minLength: 0)
             Button("Back to goals", action: close)
