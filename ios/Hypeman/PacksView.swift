@@ -207,7 +207,7 @@ struct PackStore: View {
 }
 
 private struct PackCard: View {
-    enum State: Equatable {
+    enum State: Hashable {
         case available, downloading, using, unavailable, buying
         /// Not owned; the price in the user's storefront.
         case forSale(String)
@@ -245,6 +245,8 @@ private struct PackCard: View {
                     .font(Theme.text(15, weight: .semibold, relativeTo: .subheadline))
             }
             button
+                .transition(.opacity)
+                .id(state)
         }
         .padding(EdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18))
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -252,8 +254,11 @@ private struct PackCard: View {
         .overlay {
             if state == .using {
                 RoundedRectangle(cornerRadius: 18).stroke(Theme.accent, lineWidth: 2)
+                    .transition(.opacity)
             }
         }
+        .animation(Motion.snappy, value: state)
+        .sensoryFeedback(.success, trigger: state) { old, new in old == .downloading && new == .using }
     }
 
     @ViewBuilder
@@ -268,7 +273,7 @@ private struct PackCard: View {
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
                     .foregroundStyle(Theme.onAccent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .accessibilityLabel("Use \(title)")
         case .downloading:
             HStack(spacing: 10) {
@@ -280,11 +285,7 @@ private struct PackCard: View {
             .frame(maxWidth: .infinity, minHeight: 48)
             .foregroundStyle(Theme.muted)
         case .using:
-            Label("USING", systemImage: "checkmark")
-                .font(Theme.display(20, relativeTo: .headline))
-                .kerning(1.2)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
+            UsingBadge()
         case .forSale(let price):
             Button(action: buy) {
                 Text("BUY · \(price)")
@@ -293,7 +294,7 @@ private struct PackCard: View {
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.ink, lineWidth: 1.5))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .accessibilityLabel("Buy \(title) for \(price)")
         case .buying:
             ProgressView()
@@ -306,5 +307,24 @@ private struct PackCard: View {
                 .foregroundStyle(Theme.muted)
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
         }
+    }
+}
+
+/// The pack in use: its checkmark bounces once when it arrives.
+private struct UsingBadge: View {
+    @State private var arrived = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark")
+                .symbolEffect(.bounce, value: arrived)
+            Text("USING")
+        }
+        .font(Theme.display(20, relativeTo: .headline))
+        .kerning(1.2)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
+        .accessibilityElement(children: .combine)
+        .onAppear { arrived = true }
     }
 }
