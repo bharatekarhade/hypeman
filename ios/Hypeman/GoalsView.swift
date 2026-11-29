@@ -40,17 +40,19 @@ struct GoalsView: View {
             }
 
             ForEach(goals) { goal in
-                Group {
-                    if goal.id == goals.first?.id {
+                let isNext = goal.id == goals.first?.id
+                // One VStack whichever branch runs, so the row keeps its identity when a goal becomes the next one.
+                VStack(spacing: 0) {
+                    if isNext {
                         NextCard(goal: goal, struck: striking.contains(goal.id), doIt: { doIt(goal) })
-                            .plainRow(bottom: 8)
                     } else {
                         GoalRow(goal: goal, struck: striking.contains(goal.id))
-                            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparatorTint(Theme.line)
                     }
                 }
+                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: isNext ? 8 : 0, trailing: 20))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(isNext ? .hidden : .automatic)
+                .listRowSeparatorTint(Theme.line)
                 .swipeActions(edge: .leading) {
                     Button("Done") { complete(goal) }
                         .tint(.green)
