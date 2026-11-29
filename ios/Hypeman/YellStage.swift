@@ -58,13 +58,13 @@ struct YellStage: View {
                     .foregroundStyle(Theme.chipInk)
                 Spacer()
                 Button(action: close) {
-                    Image(systemName: "xmark")
+                    Label("Close", systemImage: "xmark")
+                        .labelStyle(.iconOnly)
                         .font(.system(size: 17, weight: .bold))
                         .frame(width: 44, height: 44)
-                        .background(Color.black.opacity(0.6), in: Circle())
+                        .background(Color.black.opacity(0.6), in: .circle)
                         .foregroundStyle(Color.white)
                 }
-                .accessibilityLabel("Close")
             }
             .padding(.horizontal, 16)
             .padding(.top, 52)
@@ -78,14 +78,14 @@ struct YellStage: View {
     }
 
     private var replayButton: some View {
-        Button { YellPlayer.shared.replay() } label: {
-            Image(systemName: "play.fill")
+        Button(action: YellPlayer.shared.replay) {
+            Label("Play the yell again", systemImage: "play.fill")
+                .labelStyle(.iconOnly)
                 .font(.system(size: 28, weight: .bold))
                 .frame(width: 72, height: 72)
-                .background(Color.black.opacity(0.6), in: Circle())
+                .background(Color.black.opacity(0.6), in: .circle)
                 .foregroundStyle(Color.white)
         }
-        .accessibilityLabel("Play the yell again")
     }
 }
 
