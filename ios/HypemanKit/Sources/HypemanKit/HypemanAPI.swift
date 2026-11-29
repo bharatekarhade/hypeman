@@ -18,6 +18,13 @@ public struct HypemanAPI: Sendable {
         try await send("GET", "v1/packs")
     }
 
+    /// A pack in the store before it's used or bought: every clip's still and line, and the clips that can be watched.
+    /// Needs no sign-in, and doesn't count as a download.
+    public func preview(of packID: UUID) async throws -> [PreviewClip] {
+        let response: PreviewResponse = try await send("GET", "v1/packs/\(packID.uuidString.lowercased())/preview")
+        return response.clips
+    }
+
     /// Fresh signed links to a pack's videos. They expire within the hour, so download straight away. A free pack needs
     /// no sign-in (pass no token); a paid one needs sign-in and the user's purchase, which the pack's StoreKit
     /// transaction (its jwsRepresentation) proves before the server has recorded it.
@@ -154,6 +161,10 @@ public struct HypemanAPI: Sendable {
 
     private struct MediaResponse: Decodable {
         let clips: [ClipMedia]
+    }
+
+    private struct PreviewResponse: Decodable {
+        let clips: [PreviewClip]
     }
 }
 

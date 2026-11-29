@@ -185,6 +185,16 @@ struct MotivatorLibraryTests {
         #expect(packs.first?.clips.map(\.role) == ClipRole.allCases)
     }
 
+    @Test func aPreviewDecodesWithItsLockedClips() async throws {
+        let api = HypemanAPI(baseURL: URL(string: "https://api.test")!, session: session)
+
+        let clips = try await api.preview(of: UUID())
+
+        #expect(clips.map(\.role) == ClipRole.allCases)
+        #expect(clips.allSatisfy { $0.thumbUrl != nil })
+        #expect(clips.map { $0.videoUrl != nil } == [true, false, false, false])
+    }
+
     @Test func serverErrorsCarryTheirCodeAndMessage() async throws {
         let api = HypemanAPI(baseURL: URL(string: "https://api.test")!, session: session)
 
@@ -236,6 +246,14 @@ private final class StubServer: URLProtocol {
         let (status, body): (Int, String) = switch url.path() {
         case let path where path.contains("missing"):
             (404, "")
+        case let path where path.hasSuffix("/preview"):
+            (200, #"""
+            {"clips": [
+              {"role": "START", "caption": "Up.", "thumbUrl": "https://s3.test/start/thumb.jpg?s", "videoUrl": "https://s3.test/start/video.mp4?s"},
+              {"role": "REMINDER", "caption": "Now.", "thumbUrl": "https://s3.test/reminder/thumb.jpg?s", "videoUrl": null},
+              {"role": "NAG", "caption": "Still?", "thumbUrl": "https://s3.test/nag/thumb.jpg?s", "videoUrl": null},
+              {"role": "CONGRATS", "caption": "Yes!", "thumbUrl": "https://s3.test/congrats/thumb.jpg?s", "videoUrl": null}]}
+            """#)
         case let path where path.hasSuffix("/media"):
             (402, #"{"code": "PACK_NOT_PURCHASED", "message": "Buy this pack to download it.", "requestId": "req-1"}"#)
         case "/v1/packs":

@@ -28,3 +28,13 @@ public struct ClipMedia: Codable, Hashable, Sendable {
     /// The notification sound, or nil for a clip processed before the server made them.
     public var alarmUrl: URL?
 }
+
+/// One clip as the store previews it, from `GET /v1/packs/{id}/preview`. The links are signed and expire within the hour.
+public struct PreviewClip: Codable, Hashable, Sendable {
+    public let role: ClipRole
+    public let caption: String
+    /// A still from the clip.
+    public var thumbUrl: URL?
+    /// The clip to watch, or nil when it's kept for buyers: a paid pack previews only its START clip.
+    public var videoUrl: URL?
+}
