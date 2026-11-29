@@ -7,6 +7,7 @@ import com.hypeman.media.service.MediaStorage.PresignedUpload;
 import com.hypeman.pack.model.CatalogPack;
 import com.hypeman.pack.model.Clip;
 import com.hypeman.pack.model.ClipMedia;
+import com.hypeman.pack.model.ClipPreview;
 import com.hypeman.pack.model.ClipRole;
 import com.hypeman.pack.model.ClipStatus;
 import com.hypeman.pack.model.ClipTrim;
@@ -248,6 +249,23 @@ public class PackService {
                 .sorted(Comparator.comparing(Clip::getRole))
                 .map(clip -> new ClipMedia(clip.getRole(), clip.getCaption(), mediaStorage.presignDownload(clip.getVideoKey()),
                         clip.getAlarmKey() != null ? mediaStorage.presignDownload(clip.getAlarmKey()) : null))
+                .toList();
+    }
+
+    /**
+     * A look at a pack in the store before using or buying it: every clip's still and line, and the START clip to watch.
+     * A free pack can be watched in full. Only packs in the store have a preview; nothing here counts as a download.
+     */
+    @Transactional(readOnly = true)
+    public List<ClipPreview> preview(UUID packId) {
+        Pack pack = packRepository.findById(packId)
+                .filter(found -> found.getStatus() == PackStatus.PUBLISHED)
+                .orElseThrow(() -> new ApplicationException("PACK_NOT_FOUND", "That pack doesn't exist."));
+        return clipRepository.findByPackIdOrderByRole(packId).stream()
+                .sorted(Comparator.comparing(Clip::getRole))
+                .map(clip -> new ClipPreview(clip.getRole(), clip.getCaption(),
+                        clip.getThumbKey() != null ? mediaStorage.presignDownload(clip.getThumbKey()) : null,
+                        pack.isFree() || clip.getRole() == ClipRole.START ? mediaStorage.presignDownload(clip.getVideoKey()) : null))
                 .toList();
     }
 
