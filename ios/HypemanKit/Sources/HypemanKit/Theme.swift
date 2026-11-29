@@ -98,22 +98,18 @@ public struct HazardStripes: View {
 
 /// The placeholder hype figure: a head, shoulders and a raised fist, drawn in a 200×260 box. armLift moves the fist
 /// between the shoulder (0) and straight up (1), so the figure can pump it; the sparks show near the top.
-public struct HypeFigure: View, @preconcurrency Animatable {
-    private let color: Color
-    private let armRaised: Bool
+@Animatable
+public struct HypeFigure: View {
+    @AnimatableIgnored private var color: Color
+    @AnimatableIgnored private var armRaised: Bool
     private var armLift: Double
-    private let sparks: Color?
+    @AnimatableIgnored private var sparks: Color?
 
     public init(color: Color, armRaised: Bool = true, armLift: Double = 1, sparks: Color? = nil) {
         self.color = color
         self.armRaised = armRaised
         self.armLift = armLift
         self.sparks = sparks
-    }
-
-    public var animatableData: Double {
-        get { armLift }
-        set { armLift = newValue }
     }
 
     public var body: some View {
