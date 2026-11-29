@@ -47,6 +47,7 @@ Everything is under `/v1`. Errors come back as `{code, message, requestId}`.
 | `POST /auth/logout` | signed in | Sign this device out |
 | `GET`, `PATCH`, `DELETE /me` | signed in | The account; deleting it deletes everything the server keeps for it |
 | `GET /packs` | anyone | The store's catalog |
+| `GET /packs/{id}/preview` | anyone | A pack in the store before it's used or bought: each clip's still and line, and signed video links for START (every clip on a free pack). Not counted as a download |
 | `POST /packs/{id}/media` | anyone for a free pack, signed in for a paid one | Signed links to a pack's clips; a paid pack needs its purchase, and a pulled one still downloads for its buyers. Each call counts as a download |
 | `GET`, `POST /purchases` | signed in | What the user bought, with the details of any pulled packs among them; report a StoreKit purchase or restore |
 | `POST /app-store/notifications` | Apple | Refunds and revocations |
