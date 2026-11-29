@@ -126,9 +126,10 @@ struct PunchedCaption: View {
 
     var body: some View {
         let words = text.split(separator: " ").map(String.init)
-        words.indices.reduce(Text("")) { line, index in
-            line + Text(words[index] + (index < words.count - 1 ? " " : ""))
+        words.indices.reduce(Text(verbatim: "")) { line, index in
+            let word = Text(verbatim: words[index] + (index < words.count - 1 ? " " : ""))
                 .foregroundStyle(index < shown ? ink : .clear)
+            return Text("\(line)\(word)")
         }
         .accessibilityLabel(text)
         .task(id: text) {
@@ -146,7 +147,7 @@ struct PunchedCaption: View {
     }
 }
 
-/// A running clock since a moment, like Text(_:style: .timer), whose digits roll as they change.
+/// A running clock since a moment, like Text(_:style: .timer) (0:07, 12:41, 1:02:03), whose digits roll as they change.
 struct RollingTimer: View {
     let since: Date
 
@@ -155,20 +156,10 @@ struct RollingTimer: View {
     var body: some View {
         TimelineView(.periodic(from: since, by: 1)) { context in
             let seconds = max(0, Int(context.date.timeIntervalSince(since)))
-            Text(Self.format(seconds))
+            Text(Duration.seconds(seconds), format: .time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
                 .contentTransition(reduceMotion ? .identity : .numericText(countsDown: false))
                 .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: seconds)
         }
-    }
-
-    /// 0:07, 12:41, 1:02:03.
-    static func format(_ seconds: Int) -> String {
-        let hours = seconds / 3600
-        let minutes = seconds % 3600 / 60
-        let rest = seconds % 60
-        return hours > 0
-            ? String(format: "%d:%02d:%02d", hours, minutes, rest)
-            : String(format: "%d:%02d", minutes, rest)
     }
 }
 
