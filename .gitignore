@@ -40,3 +40,8 @@ build/
 
 # Local planning notes, never committed
 Hypeman-Launch-Plan.md
+
+# Agent skills, installed per machine, never committed
+.agents/
+**/.claude/skills/
+skills-lock.json
