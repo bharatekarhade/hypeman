@@ -75,7 +75,7 @@ class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.POST, "/v1/auth/apple", "/v1/auth/google", "/v1/auth/refresh").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/v1/packs").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/v1/packs", "/v1/packs/*/preview").permitAll()
                         // Free packs download signed out; PackService.media asks for sign-in on a paid one. A token that is
                         // sent is still checked, so a bad or expired one is turned away.
                         .requestMatchers(HttpMethod.POST, "/v1/packs/*/media").permitAll()

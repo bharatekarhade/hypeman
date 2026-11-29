@@ -114,6 +114,54 @@ class PackControllerTests {
     }
 
     @Test
+    void aFreePackPreviewsEveryClipSignedOut() throws Exception {
+        Pack pack = publishedPack();
+
+        MvcTestResult result = mvc.get().uri("/v1/packs/{id}/preview", pack.getId()).exchange();
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<String>>read(result, "$.clips[*].role")).containsExactly("START", "REMINDER", "NAG", "CONGRATS");
+        assertThat(this.<List<String>>read(result, "$.clips[*].caption")).first().isEqualTo("Line for START");
+        assertThat(this.<List<String>>read(result, "$.clips[*].thumbUrl"))
+                .hasSize(4)
+                .allMatch(url -> url.matches("https://s3\\.test/packs/" + pack.getId() + "/[a-z]+/thumb-.+\\.jpg\\?signed"));
+        assertThat(this.<List<String>>read(result, "$.clips[*].videoUrl"))
+                .hasSize(4)
+                .allMatch(url -> url.matches("https://s3\\.test/packs/" + pack.getId() + "/[a-z]+/video-.+\\.mp4\\?signed"));
+    }
+
+    @Test
+    void aPaidPackPreviewsOnlyItsStartClip() throws Exception {
+        Pack pack = publishedPack("com.hypeman.pack.preview" + word());
+
+        MvcTestResult result = mvc.get().uri("/v1/packs/{id}/preview", pack.getId()).exchange();
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<String>>read(result, "$.clips[*].thumbUrl")).hasSize(4);
+        assertThat(this.<String>read(result, "$.clips[0].videoUrl")).contains("/start/video-");
+        assertThat(this.<List<Object>>read(result, "$.clips[1:].videoUrl")).containsOnlyNulls();
+    }
+
+    @Test
+    void aPreviewIsNotADownload() throws Exception {
+        Pack pack = publishedPack();
+
+        mvc.get().uri("/v1/packs/{id}/preview", pack.getId()).exchange();
+
+        assertThat(downloads.findAll()).noneMatch(download -> download.getPackId().equals(pack.getId()));
+    }
+
+    @Test
+    void onlyPacksInTheStoreHaveAPreview() throws Exception {
+        Pack draft = service.createDefaultPack("Draft " + word(), "Not yet", false);
+        Pack pulled = service.remove(publishedPack().getId());
+
+        for (UUID packId : List.of(draft.getId(), pulled.getId(), UUID.randomUUID())) {
+            assertError(mvc.get().uri("/v1/packs/{id}/preview", packId).exchange(), HttpStatus.NOT_FOUND, "PACK_NOT_FOUND");
+        }
+    }
+
+    @Test
     void mediaGivesASignedVideoLinkPerClip() throws Exception {
         Pack pack = publishedPack();
 
@@ -201,7 +249,12 @@ class PackControllerTests {
     }
 
     private Pack publishedPack() {
-        Pack pack = service.createDefaultPack("Coach " + word(), "Yells at you", false);
+        return publishedPack(null);
+    }
+
+    /** @param productId the App Store product for a paid pack; null for a free one */
+    private Pack publishedPack(String productId) {
+        Pack pack = service.createDefaultPack("Coach " + word(), "Yells at you", false, productId);
         for (ClipRole role : ClipRole.values()) {
             UUID clipId = service.requestClipUpload(pack.getId(), null, role, "Line for " + role, "video/mp4", 4_200_000).clipId();
             service.completeClipUpload(clipId);

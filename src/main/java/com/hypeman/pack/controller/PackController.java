@@ -2,6 +2,7 @@ package com.hypeman.pack.controller;
 
 import com.hypeman.auth.service.TokenService;
 import com.hypeman.pack.model.ClipMedia;
+import com.hypeman.pack.model.ClipPreview;
 import com.hypeman.pack.service.PackService;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +31,12 @@ class PackController {
         return packs.catalog().stream().map(PackView::of).toList();
     }
 
+    /** A pack in the store, before it's used or bought. Public, and not counted as a download. */
+    @GetMapping("/{packId}/preview")
+    PreviewResponse preview(@PathVariable UUID packId) {
+        return new PreviewResponse(packs.preview(packId));
+    }
+
     /**
      * POST, not GET: each call signs fresh links. A free pack needs no sign-in. A paid one needs sign-in, so each paid
      * download belongs to a user, and that user's purchase, recorded or proven with its signed StoreKit transaction.
@@ -46,5 +53,8 @@ class PackController {
     }
 
     record MediaResponse(List<ClipMedia> clips) {
+    }
+
+    record PreviewResponse(List<ClipPreview> clips) {
     }
 }
