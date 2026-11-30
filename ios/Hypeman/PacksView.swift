@@ -38,6 +38,8 @@ struct PackStore: View {
     @State private var failure: String?
     @State private var showSignIn = false
     @State private var afterSignIn: StoreAction?
+    /// The pack whose sheet is open, to look inside before using or buying it.
+    @State private var opened: CatalogPack?
 
     private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "PackStore")
 
@@ -76,7 +78,8 @@ struct PackStore: View {
                         isExplicit: pack.isExplicit,
                         state: state(of: pack),
                         use: { install(pack) },
-                        buy: { pack.productId.flatMap { store.products[$0] }.map(buy) }
+                        buy: { buy(pack) },
+                        open: { open(pack) }
                     )
                 }
             }
@@ -94,6 +97,9 @@ struct PackStore: View {
             }
         }
         .tabSheet(isPresented: $showSignIn, onDismiss: resumeAfterSignIn) { AccountSheet() }
+        .tabSheet(item: $opened, onDismiss: packClosed) { pack in
+            PackSheet(pack: pack, state: state(of: pack), use: { install(pack) }, buy: { buy(pack) }, failure: $failure)
+        }
         .alert("Something went wrong", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -143,6 +149,23 @@ struct PackStore: View {
         }
     }
 
+    private func open(_ pack: CatalogPack) {
+        opened = pack
+    }
+
+    /// A pack sheet that closed to make way for sign-in hands over to it now.
+    private func packClosed() {
+        if afterSignIn != nil && !account.isSignedIn {
+            showSignIn = true
+        }
+    }
+
+    private func buy(_ pack: CatalogPack) {
+        if let product = pack.productId.flatMap({ store.products[$0] }) {
+            buy(product)
+        }
+    }
+
     private func buy(_ product: Product) {
         guard buying == nil, signedIn(or: .buy(product)) else { return }
         buying = product.id
@@ -177,7 +200,12 @@ struct PackStore: View {
     private func signedIn(or action: StoreAction) -> Bool {
         if account.isSignedIn { return true }
         afterSignIn = action
-        showSignIn = true
+        // One sheet at a time: an open pack sheet closes first, and packClosed() opens sign-in.
+        if opened != nil {
+            opened = nil
+        } else {
+            showSignIn = true
+        }
         return false
     }
 
@@ -215,6 +243,7 @@ private struct PackCard: View {
     let state: PackState
     let use: () -> Void
     var buy: () -> Void = {}
+    let open: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -238,6 +267,14 @@ private struct PackCard: View {
                 Text("“\(line)”")
                     .font(Theme.text(15, weight: .semibold, relativeTo: .subheadline))
             }
+            Button(action: open) {
+                Label("See what’s inside", systemImage: "play.rectangle")
+                    .font(Theme.text(15, weight: .bold, relativeTo: .subheadline))
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.pressable)
+            .accessibilityHint("Shows all four clips of \(title)")
             PackAction(title: title, state: state, use: use, buy: buy)
                 .transition(.opacity)
                 .id(state)
