@@ -101,7 +101,7 @@ struct PackStore: View {
         }
     }
 
-    private func state(of pack: CatalogPack) -> PackCard.State {
+    private func state(of pack: CatalogPack) -> PackState {
         if installing == pack.id { return .downloading }
         if voices.defaultID == MotivatorLibrary.packID(pack.id) { return .using }
         if store.owns(pack) { return .available }
@@ -207,18 +207,12 @@ struct PackStore: View {
 }
 
 private struct PackCard: View {
-    enum State: Hashable {
-        case available, downloading, using, unavailable, buying
-        /// Not owned; the price in the user's storefront.
-        case forSale(String)
-    }
-
     let title: String
     let description: String
     /// The START clip's line, as a taste of the pack.
     let line: String?
     let isExplicit: Bool
-    let state: State
+    let state: PackState
     let use: () -> Void
     var buy: () -> Void = {}
 
@@ -244,7 +238,7 @@ private struct PackCard: View {
                 Text("“\(line)”")
                     .font(Theme.text(15, weight: .semibold, relativeTo: .subheadline))
             }
-            button
+            PackAction(title: title, state: state, use: use, buy: buy)
                 .transition(.opacity)
                 .id(state)
         }
@@ -259,72 +253,5 @@ private struct PackCard: View {
         }
         .animation(Motion.snappy, value: state)
         .sensoryFeedback(.success, trigger: state) { old, new in old == .downloading && new == .using }
-    }
-
-    @ViewBuilder
-    private var button: some View {
-        switch state {
-        case .available:
-            Button(action: use) {
-                Text("USE")
-                    .font(Theme.display(20, relativeTo: .headline))
-                    .kerning(1.2)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
-                    .foregroundStyle(Theme.onAccent)
-            }
-            .buttonStyle(.pressable)
-            .accessibilityLabel("Use \(title)")
-        case .downloading:
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("DOWNLOADING")
-                    .font(Theme.display(20, relativeTo: .headline))
-                    .kerning(1.2)
-            }
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(Theme.muted)
-        case .using:
-            UsingBadge()
-        case .forSale(let price):
-            Button(action: buy) {
-                Text("BUY · \(price)")
-                    .font(Theme.display(20, relativeTo: .headline))
-                    .kerning(1.2)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.ink, lineWidth: 1.5))
-            }
-            .buttonStyle(.pressable)
-            .accessibilityLabel("Buy \(title) for \(price)")
-        case .buying:
-            ProgressView()
-                .frame(maxWidth: .infinity, minHeight: 48)
-        case .unavailable:
-            Text("COMING SOON")
-                .font(Theme.display(20, relativeTo: .headline))
-                .kerning(1.2)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(Theme.muted)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
-        }
-    }
-}
-
-/// The pack in use: its checkmark bounces once when it arrives.
-private struct UsingBadge: View {
-    @State private var arrived = false
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark")
-                .symbolEffect(.bounce, value: arrived)
-            Text("USING")
-        }
-        .font(Theme.display(20, relativeTo: .headline))
-        .kerning(1.2)
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
-        .accessibilityElement(children: .combine)
-        .onAppear { arrived = true }
     }
 }
