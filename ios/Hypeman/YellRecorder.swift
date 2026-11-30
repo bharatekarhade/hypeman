@@ -95,6 +95,16 @@ final class ClipPreview {
 }
 
 extension ClipRole {
+    /// When the clip plays, in a few words, for the store's pack sheet.
+    var whenItPlays: String {
+        switch self {
+        case .start: "When you tap DO IT"
+        case .reminder: "At the goal’s reminder time"
+        case .nag: "When you ignore a reminder"
+        case .congrats: "When you finish"
+        }
+    }
+
     /// From the clip format: when it plays and how it should sound.
     var hint: String {
         switch self {
