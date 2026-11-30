@@ -37,6 +37,12 @@ extension View {
                                @ViewBuilder content: @escaping () -> Sheet) -> some View {
         modifier(TabSheet(isPresented: isPresented, onDismiss: onDismiss, sheet: content))
     }
+
+    /// The same for a sheet about one item: it's up while the item is set, and gets the item itself.
+    func tabSheet<Item: Identifiable, Sheet: View>(item: Binding<Item?>, onDismiss: @escaping () -> Void = {},
+                                                   @ViewBuilder content: @escaping (Item) -> Sheet) -> some View {
+        modifier(TabItemSheet(item: item, onDismiss: onDismiss, sheet: content))
+    }
 }
 
 private struct TabSheet<Sheet: View>: ViewModifier {
@@ -54,6 +60,25 @@ private struct TabSheet<Sheet: View>: ViewModifier {
             .onChange(of: isPresented) { _, open in sheets.open = open }
             .onChange(of: sheets.open) { _, open in
                 if !open { isPresented = false }
+            }
+    }
+}
+
+private struct TabItemSheet<Item: Identifiable, Sheet: View>: ViewModifier {
+    @Environment(TabSheets.self) private var sheets
+    @Binding var item: Item?
+    let onDismiss: () -> Void
+    let sheet: (Item) -> Sheet
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $item, onDismiss: {
+                onDismiss()
+                sheets.closed()
+            }, content: sheet)
+            .onChange(of: item != nil) { _, open in sheets.open = open }
+            .onChange(of: sheets.open) { _, open in
+                if !open { item = nil }
             }
     }
 }
