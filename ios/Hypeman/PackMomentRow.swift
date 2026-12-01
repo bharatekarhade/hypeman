@@ -15,7 +15,12 @@ struct PackMomentRow: View {
                 AsyncImage(url: clip?.thumbUrl) { image in
                     image.resizable().scaledToFill()
                 } placeholder: {
-                    Theme.thumb
+                    // Visible against the row while the still loads, or if it can't.
+                    Theme.line.overlay {
+                        Image(systemName: "film")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.muted)
+                    }
                 }
                 .frame(width: 54, height: 72)
                 .clipShape(.rect(cornerRadius: 10))
