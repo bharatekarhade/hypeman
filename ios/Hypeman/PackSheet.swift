@@ -14,7 +14,7 @@ struct PackSheet: View {
     @State private var preview: [PreviewClip] = []
     @State private var selected = ClipRole.start
     @State private var player = PreviewPlayer()
-    @State private var loadFailed = false
+    @State private var status = PreviewStatus.loading
 
     private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "PackSheet")
 
@@ -35,12 +35,8 @@ struct PackSheet: View {
                             .foregroundStyle(Theme.muted)
                     }
                 }
-                PreviewStage(role: selected, caption: caption(for: selected), clip: clip(for: selected), player: player)
-                if loadFailed {
-                    Text("Couldn’t load the preview. The lines below are still the pack’s.")
-                        .font(Theme.text(13, relativeTo: .footnote))
-                        .foregroundStyle(Theme.muted)
-                }
+                PreviewStage(role: selected, caption: caption(for: selected), clip: clip(for: selected), player: player,
+                             status: status, retry: retry)
                 ForEach(ClipRole.allCases, id: \.self) { role in
                     PackMomentRow(role: role, caption: caption(for: role), clip: clip(for: role),
                                   isSelected: role == selected) {
@@ -87,12 +83,17 @@ struct PackSheet: View {
     }
 
     private func load() async {
+        status = .loading
         do {
             preview = try await HypemanAPI.shared.preview(of: pack.id)
-            loadFailed = false
+            status = .loaded
         } catch {
             log.error("Could not load the preview of \(pack.slug): \(error)")
-            loadFailed = true
+            status = .failed
         }
+    }
+
+    private func retry() {
+        Task { await load() }
     }
 }

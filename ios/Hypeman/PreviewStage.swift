@@ -8,6 +8,9 @@ struct PreviewStage: View {
     let caption: String
     let clip: PreviewClip?
     let player: PreviewPlayer
+    /// Where the pack's preview is: the stage shows a spinner, or what went wrong with a retry, instead of a blank box.
+    let status: PreviewStatus
+    let retry: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -57,7 +60,23 @@ struct PreviewStage: View {
 
     @ViewBuilder
     private var centerControl: some View {
-        if let videoUrl = clip?.videoUrl, player.playing != role {
+        if status == .loading {
+            ProgressView()
+                .tint(Color.white)
+                .controlSize(.large)
+        } else if status == .failed {
+            VStack(spacing: 12) {
+                Label("Couldn’t load the preview", systemImage: "wifi.exclamationmark")
+                    .font(Theme.text(15, weight: .bold, relativeTo: .subheadline))
+                Button("Try again", action: retry)
+                    .font(Theme.text(15, weight: .bold, relativeTo: .subheadline))
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: 44)
+                    .background(Color.black.opacity(0.6), in: .capsule)
+                    .buttonStyle(.pressable)
+            }
+            .foregroundStyle(Color.white)
+        } else if let videoUrl = clip?.videoUrl, player.playing != role {
             Button {
                 player.play(role, from: videoUrl)
             } label: {
@@ -78,4 +97,9 @@ struct PreviewStage: View {
                 .foregroundStyle(Color.white)
         }
     }
+}
+
+/// Loading a pack's preview from the server.
+enum PreviewStatus {
+    case loading, loaded, failed
 }
