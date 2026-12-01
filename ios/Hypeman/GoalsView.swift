@@ -26,6 +26,7 @@ struct GoalsView: View {
     @State private var kicks = 0
     @State private var wins = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var addingGoal: Bool
 
     private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "GoalsView")
 
@@ -106,6 +107,10 @@ struct GoalsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        // The keyboard goes away on a scroll or a tap anywhere in the list; the field is below the list, so a tap on it
+        // still reaches it. While the keyboard is down the tap isn't watched at all.
+        .scrollDismissesKeyboard(.immediately)
+        .simultaneousGesture(TapGesture().onEnded(stopTyping), including: addingGoal ? .all : .subviews)
         .background(Theme.background)
         .foregroundStyle(Theme.ink)
         .safeAreaInset(edge: .bottom) { addBar }
@@ -170,6 +175,7 @@ struct GoalsView: View {
     private var addBar: some View {
         HStack(spacing: 10) {
             TextField("Add a goal", text: $newTitle)
+                .focused($addingGoal)
                 .font(Theme.text(16))
                 .padding(.horizontal, 16)
                 .frame(height: 52)
@@ -204,6 +210,10 @@ struct GoalsView: View {
             // The goal was deleted from the widget or another device while this screen was up.
             Color.clear.onAppear { self.focus = nil }
         }
+    }
+
+    private func stopTyping() {
+        addingGoal = false
     }
 
     private func add() {
