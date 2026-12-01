@@ -92,6 +92,8 @@ struct DoneView: View {
                     .clipShape(Circle())
                 Text("Hypeman says")
                     .font(Theme.text(14, weight: .bold, relativeTo: .subheadline))
+                Spacer(minLength: 12)
+                CloseButton(background: Theme.onAccent, foreground: Theme.accent, action: close)
             }
             Spacer(minLength: 16)
             Text("DONE.")
