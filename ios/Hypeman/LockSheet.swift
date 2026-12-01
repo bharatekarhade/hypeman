@@ -14,9 +14,13 @@ struct LockSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("LOCK MY APPS")
-                    .font(Theme.display(36))
-                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .top) {
+                    Text("LOCK MY APPS")
+                        .font(Theme.display(36))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 12)
+                    CloseButton()
+                }
                 Text("When a reminder goes off and the goal still isn’t started, these apps stay locked until you hit DO IT.")
                     .font(Theme.text(16, relativeTo: .subheadline))
                     .foregroundStyle(Theme.muted)

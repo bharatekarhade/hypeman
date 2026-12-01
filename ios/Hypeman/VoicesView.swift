@@ -153,9 +153,13 @@ struct VoicePickerSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("VOICE")
-                        .font(Theme.display(36))
-                        .accessibilityAddTraits(.isHeader)
+                    HStack(alignment: .top) {
+                        Text("VOICE")
+                            .font(Theme.display(36))
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 12)
+                        CloseButton()
+                    }
                     Text("Who yells for “\(goal.title)”.")
                         .font(Theme.text(15, relativeTo: .subheadline))
                         .foregroundStyle(Theme.muted)

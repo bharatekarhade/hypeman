@@ -22,9 +22,13 @@ struct PackSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(pack.title.uppercased())
-                        .font(Theme.display(36))
-                        .accessibilityAddTraits(.isHeader)
+                    HStack(alignment: .top) {
+                        Text(pack.title.uppercased())
+                            .font(Theme.display(36))
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 12)
+                        CloseButton()
+                    }
                     Text(pack.description)
                         .font(Theme.text(15, relativeTo: .subheadline))
                         .foregroundStyle(Theme.muted)

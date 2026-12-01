@@ -20,9 +20,13 @@ struct ReminderSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("REMIND ME")
-                    .font(Theme.display(36))
-                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .top) {
+                    Text("REMIND ME")
+                        .font(Theme.display(36))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 12)
+                    CloseButton()
+                }
                 Text(goal.title)
                     .font(Theme.text(16, weight: .medium))
                     .foregroundStyle(Theme.muted)

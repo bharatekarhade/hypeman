@@ -8,9 +8,13 @@ import SwiftUI
 struct AccountSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("ACCOUNT")
-                .font(Theme.display(36))
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .top) {
+                Text("ACCOUNT")
+                    .font(Theme.display(36))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 12)
+                CloseButton()
+            }
             AccountSection()
             LegalLinks()
         }
