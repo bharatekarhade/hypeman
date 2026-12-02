@@ -153,6 +153,14 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .trim-row button { min-height: 36px; padding: 0 12px; }
 .trim-row .kept { font-weight: 700; }
 .slot .problem { font-size: 13px; font-weight: 500; }
+.slot .pending { font-size: 13px; font-weight: 500; }
+.line-form { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+/* The line gets the card's full width; Save line drops under it in a narrow card. */
+.line-form .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.line-form .row input { flex: 1 1 180px; min-width: 0; }
+.line-form .row button { flex: 0 0 auto; }
+.details-form { display: flex; flex-direction: column; gap: 12px; max-width: 560px; }
+.details-form textarea { min-height: 88px; }
 .slot progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .slot .note { font-size: 13px; }
 form.card { display: flex; flex-direction: column; gap: 12px; }
@@ -251,6 +259,26 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
             </div>
             <span id="pack-meta" class="muted"></span>
             <p id="pack-description" class="description"></p>
+            <div id="details-row" class="publish" hidden>
+                <button id="edit-details" class="quiet" type="button">Edit details</button>
+                <span id="details-note" class="muted"></span>
+            </div>
+            <form id="details-form" class="details-form card" hidden novalidate>
+                <div class="field">
+                    <label for="details-title">Title</label>
+                    <input id="details-title" maxlength="60" autocomplete="off">
+                </div>
+                <div class="field">
+                    <label for="details-description">Description</label>
+                    <textarea id="details-description" maxlength="500"></textarea>
+                </div>
+                <label class="check"><input id="details-explicit" type="checkbox"> Explicit language</label>
+                <span id="details-problem" class="bad" role="alert" hidden></span>
+                <div class="actions">
+                    <button class="primary" type="submit">Save details</button>
+                    <button id="details-cancel" class="quiet" type="button">Cancel</button>
+                </div>
+            </form>
             <div id="publish-row" class="publish" hidden>
                 <button id="publish" class="primary" type="button" disabled>Publish</button>
                 <span id="publish-note" class="muted"></span>
@@ -776,8 +804,11 @@ function putFile(url, headers, file, onProgress) {
     });
 }
 
-/** The caption and file fields under a draft pack's slot. */
-function uploadForm(packId, role, clip) {
+/**
+ * The caption and file fields under a draft pack's slot. On a live pack (live = true) it only takes a new video: the
+ * line is changed on its own, and the current video stays live until the new one is processed.
+ */
+function uploadForm(packId, role, clip, live = false) {
     const form = element('form');
     form.noValidate = true;
     const captionId = `caption-${role}`;
@@ -853,10 +884,15 @@ function uploadForm(packId, role, clip) {
     progress.hidden = true;
     const note = element('span', 'note muted');
     note.setAttribute('role', 'status');
-    const button = element('button', 'quiet', clip ? 'Replace clip' : 'Upload clip');
+    const button = element('button', 'quiet', live ? 'Replace video' : clip ? 'Replace clip' : 'Upload clip');
     button.type = 'submit';
 
-    form.append(captionLabel, caption, fileLabel, picker, rules, editor.element, loadNote, problem, progress, note, button);
+    if (live) {
+        fileLabel.textContent = 'New video';
+        form.append(fileLabel, picker, rules, editor.element, loadNote, problem, progress, note, button);
+    } else {
+        form.append(captionLabel, caption, fileLabel, picker, rules, editor.element, loadNote, problem, progress, note, button);
+    }
 
     const showProblem = text => {
         problem.textContent = text ?? '';
@@ -866,7 +902,7 @@ function uploadForm(packId, role, clip) {
     form.addEventListener('submit', async event => {
         event.preventDefault();
         const chosen = file.files[0];
-        const text = caption.value.trim();
+        const text = live ? slotParts.get(role)?.clip?.caption ?? '' : caption.value.trim();
         const { loading, duration, start, end } = editor.state;
         const wrong = clipProblem(chosen, text)
             ?? (loading ? 'The video is still loading. Try again in a moment.' : trimProblem(duration, start, end));
@@ -874,7 +910,10 @@ function uploadForm(packId, role, clip) {
         if (wrong) return;
         // Uploading again replaces this role's clip; check first when it would replace one that's ready.
         const current = slotParts.get(role)?.clip;
-        if (current?.status === 'READY' && !confirm(`Replace the ${role} clip? The one there now stops being used.`)) return;
+        const question = live
+            ? `Replace the ${role} video? The new one goes live once it's processed; until then people keep getting the current one.`
+            : `Replace the ${role} clip? The one there now stops being used.`;
+        if (current?.status === 'READY' && !confirm(question)) return;
 
         for (const field of [caption, file, button]) field.disabled = true;
         editor.disabled = true;
@@ -899,7 +938,7 @@ function uploadForm(packId, role, clip) {
             loadNote.hidden = true;
             progress.hidden = true;
             note.textContent = '';
-            button.textContent = 'Replace clip';
+            button.textContent = live ? 'Replace video' : 'Replace clip';
             await refreshPack(packId);
         } catch (error) {
             progress.hidden = true;
@@ -913,20 +952,71 @@ function uploadForm(packId, role, clip) {
     return form;
 }
 
+/** A live clip's line, changed on its own; phones pick it up with the pack's next version. */
+function lineForm(packId, role, clip) {
+    const form = element('form', 'line-form');
+    form.noValidate = true;
+    const id = `line-${role}`;
+    const label = element('label', '', 'What you say');
+    label.htmlFor = id;
+    const input = element('input');
+    input.id = id;
+    input.maxLength = MAX_CAPTION_LENGTH;
+    input.value = clip?.caption ?? '';
+    const button = element('button', 'quiet', 'Save line');
+    button.type = 'submit';
+    const row = element('div', 'row');
+    row.append(input, button);
+    const problem = element('span', 'problem bad');
+    problem.setAttribute('role', 'alert');
+    problem.hidden = true;
+    form.append(label, row, problem);
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const text = input.value.trim();
+        const current = slotParts.get(role)?.clip;
+        const wrong = !text ? 'Write what you say in the clip.'
+            : text.length > MAX_CAPTION_LENGTH ? `Keep the caption to ${MAX_CAPTION_LENGTH} characters or fewer.` : null;
+        problem.textContent = wrong ?? '';
+        problem.hidden = !wrong;
+        if (wrong || !current || text === current.caption) return;
+        input.disabled = button.disabled = true;
+        try {
+            await api.call('PATCH', `/clips/${encodeURIComponent(current.id)}`, { caption: text });
+            await refreshPack(packId);
+        } catch (error) {
+            problem.textContent = error.message;
+            problem.hidden = false;
+        } finally {
+            input.disabled = button.disabled = false;
+        }
+    });
+    return form;
+}
+
 /** The parts of each role's card that change as its clip moves along, by role. */
 const slotParts = new Map();
 
-/** One role's card: its name, what it's for, and the clip it has, if any. Draft packs can take a new clip. */
-function slotCard(packId, role, clip, editable) {
+/**
+ * One role's card: its name, what it's for, and the clip it has, if any. A draft's card takes a new clip; a live pack's
+ * takes a new line or a replacement video.
+ *
+ * @param mode 'draft', 'live', or null when the pack can't change
+ */
+function slotCard(packId, role, clip, mode) {
     const card = element('div', 'slot');
     const top = element('div', 'top');
     const state = element('span', 'state');
     top.append(element('h2', '', role), state);
     const caption = element('p', 'caption');
     const failure = element('span', 'bad');
-    card.append(top, element('span', 'hint muted', ROLE_HINTS[role]), caption, failure);
-    if (editable) card.append(uploadForm(packId, role, clip));
-    const parts = { card, state, caption, failure };
+    const pending = element('span', 'pending');
+    pending.setAttribute('role', 'status');
+    card.append(top, element('span', 'hint muted', ROLE_HINTS[role]), caption, failure, pending);
+    if (mode === 'draft') card.append(uploadForm(packId, role, clip));
+    if (mode === 'live' && clip) card.append(lineForm(packId, role, clip), uploadForm(packId, role, clip, true));
+    const parts = { card, state, caption, failure, pending };
     slotParts.set(role, parts);
     fillSlot(parts, clip);
     return card;
@@ -944,6 +1034,15 @@ function fillSlot(parts, clip) {
     const reason = clip?.status === 'FAILED' ? clip.failureReason ?? 'Processing failed. Upload it again.' : '';
     parts.failure.textContent = reason;
     parts.failure.hidden = !reason;
+    // A live clip's replacement: the current video stays live until it's processed.
+    const pending = {
+        UPLOADING: ['muted', 'A new video is waiting to finish uploading. The current one stays live.'],
+        PROCESSING: ['muted', 'New video processing… the current one stays live until it’s done.'],
+        FAILED: ['bad', `The new video couldn’t be used: ${clip?.pendingFailureReason ?? 'processing failed'}. The current one is still live.`],
+    }[clip?.pendingStatus];
+    parts.pending.className = 'pending ' + (pending?.[0] ?? '');
+    parts.pending.textContent = pending?.[1] ?? '';
+    parts.pending.hidden = !pending;
 }
 
 function fillPackHead(pack) {
@@ -965,6 +1064,11 @@ function fillPackHead(pack) {
     const reminder = document.getElementById('paid-reminder');
     reminder.hidden = pack.status !== 'DRAFT' || pack.isFree;
     reminder.textContent = pack.isFree ? '' : appStoreReminder(pack);
+    document.getElementById('details-row').hidden = !['DRAFT', 'IN_REVIEW', 'PUBLISHED'].includes(pack.status)
+        || !document.getElementById('details-form').hidden;
+    document.getElementById('details-note').textContent = pack.status === 'PUBLISHED'
+        ? 'Changes go live straight away; phones that have the pack download it again.'
+        : '';
     document.getElementById('pull-row').hidden = pack.status !== 'PUBLISHED';
     document.getElementById('pull-note').textContent = pullConsequence(pack);
     shownPack = pack;
@@ -996,6 +1100,54 @@ document.getElementById('pull').addEventListener('click', async () => {
 
 /** The pack on the pack screen, as last fetched. */
 let shownPack = null;
+
+const detailsForm = document.getElementById('details-form');
+
+function showDetailsForm(open) {
+    detailsForm.hidden = !open;
+    document.getElementById('details-row').hidden = open;
+    document.getElementById('details-problem').hidden = true;
+}
+
+document.getElementById('edit-details').addEventListener('click', () => {
+    const pack = shownPack;
+    if (!pack) return;
+    document.getElementById('details-title').value = pack.title;
+    document.getElementById('details-description').value = pack.description;
+    document.getElementById('details-explicit').checked = pack.isExplicit;
+    showDetailsForm(true);
+    document.getElementById('details-title').focus();
+});
+
+document.getElementById('details-cancel').addEventListener('click', () => showDetailsForm(false));
+
+detailsForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const pack = shownPack;
+    if (!pack) return;
+    const title = document.getElementById('details-title').value.trim();
+    const problem = document.getElementById('details-problem');
+    const wrong = !title ? 'Give the pack a title.' : title.length > 60 ? 'Keep the title to 60 characters or fewer.' : null;
+    problem.textContent = wrong ?? '';
+    problem.hidden = !wrong;
+    if (wrong) return;
+    const button = detailsForm.querySelector('button[type=submit]');
+    button.disabled = true;
+    try {
+        const updated = await api.call('PATCH', '/packs/' + encodeURIComponent(pack.id), {
+            title,
+            description: document.getElementById('details-description').value.trim(),
+            isExplicit: document.getElementById('details-explicit').checked,
+        });
+        showDetailsForm(false);
+        updatePack(updated);
+    } catch (error) {
+        problem.textContent = error.message;
+        problem.hidden = false;
+    } finally {
+        button.disabled = false;
+    }
+});
 
 function appStoreReminder(pack) {
     return `Its App Store product ${pack.productId} must be approved in App Store Connect before people can buy it.`;
@@ -1036,9 +1188,10 @@ function clipsByRole(pack) {
 function renderPack(pack) {
     fillPackHead(pack);
     const byRole = clipsByRole(pack);
-    const editable = pack.status === 'DRAFT';
+    const mode = pack.status === 'DRAFT' ? 'draft' : pack.status === 'PUBLISHED' ? 'live' : null;
     slotParts.clear();
-    slotsElement.replaceChildren(...ROLES.map(role => slotCard(pack.id, role, byRole.get(role), editable)));
+    slotsElement.replaceChildren(...ROLES.map(role => slotCard(pack.id, role, byRole.get(role), mode)));
+    document.getElementById('details-form').hidden = true;
 }
 
 /** Updates the open pack without rebuilding its forms. */
@@ -1057,7 +1210,7 @@ const POLL_MS = 3000;
 let pollTimer = null;
 
 function isProcessing(pack) {
-    return pack.clips.some(clip => clip.status === 'PROCESSING');
+    return pack.clips.some(clip => clip.status === 'PROCESSING' || clip.pendingStatus === 'PROCESSING');
 }
 
 function stopPolling() {
