@@ -132,8 +132,6 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .picker.has-file .chosen { color: var(--ink); font-weight: 500; }
 /* The trim editor: a preview, and a timeline whose two handles are range inputs laid over one track, so the arrow keys
    move them too. The yellow bar is the part that's kept. --a, --b and --t are the start, end and playhead, 0 to 1. */
-.editor { display: flex; flex-direction: column; gap: 8px; }
-.editor video { width: 100%; max-height: 320px; border-radius: 10px; background: #000; cursor: pointer; }
 .trim { --a: 0; --b: 1; --t: 0; position: relative; height: 40px; }
 .trim .track, .trim .sel { position: absolute; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; pointer-events: none; }
 .trim .track { left: 8px; right: 8px; background: var(--line); }
@@ -154,6 +152,49 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .trim-row .kept { font-weight: 700; }
 .slot .problem { font-size: 13px; font-weight: 500; }
 .slot .pending { font-size: 13px; font-weight: 500; }
+
+/* A processed clip on its card: the still, and the video as people get it once clicked. */
+.clip-preview { position: relative; display: block; width: 100%; height: 220px; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: #000; cursor: pointer; }
+.clip-preview img, .clip-preview video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.clip-preview .play { position: absolute; inset: 0; margin: auto; width: 56px; height: 56px; border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; display: grid; place-items: center; font-size: 22px; }
+.clip-preview:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.edit-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--ground); font-size: 13px; }
+.edit-summary button { min-height: 36px; padding: 0 12px; }
+
+/* The clip editor pop-up. */
+.clip-editor { width: min(1040px, calc(100% - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); }
+.clip-editor::backdrop { background: rgba(0, 0, 0, .72); }
+.clip-editor[open] { display: flex; flex-direction: column; }
+.ce-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.ce-head h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 24px; text-transform: uppercase; }
+.ce-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.ce-close { width: 44px; padding: 0; }
+.ce-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; padding: 18px; overflow: auto; }
+.ce-stage { display: grid; place-items: center; height: min(62vh, 600px); border-radius: 12px; background: #000; overflow: hidden; }
+.ce-frame { position: relative; overflow: hidden; touch-action: none; }
+.ce-frame canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+.ce-crop { position: absolute; border: 2px solid var(--accent); cursor: move; touch-action: none; }
+.ce-handle { position: absolute; width: 22px; height: 22px; border-radius: 4px; background: var(--accent); border: 2px solid var(--on-accent); }
+.ce-handle.nw { left: -11px; top: -11px; cursor: nwse-resize; }
+.ce-handle.ne { right: -11px; top: -11px; cursor: nesw-resize; }
+.ce-handle.sw { left: -11px; bottom: -11px; cursor: nesw-resize; }
+.ce-handle.se { right: -11px; bottom: -11px; cursor: nwse-resize; }
+.ce-unplayable { max-width: 360px; padding: 20px; color: #fff; text-align: center; }
+.ce-tools { display: flex; flex-direction: column; gap: 16px; }
+.ce-section { display: flex; flex-direction: column; gap: 8px; }
+.ce-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ce-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ce-row button { min-height: 40px; padding: 0 12px; }
+.ce-row button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ce-still { width: 54px; height: 96px; border-radius: 6px; background: #000; }
+.ce-still-info { font-size: 13px; }
+.ce-gain { flex: 1; height: 28px; padding: 0; border: 0; background: none; accent-color: var(--accent); }
+.ce-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--line); }
+.ce-foot .problem { flex: 1; min-width: 200px; font-size: 13px; font-weight: 500; }
+@media (max-width: 760px) {
+    .ce-body { grid-template-columns: 1fr; }
+    .ce-stage { height: 46vh; }
+}
 .line-form { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 /* The line gets the card's full width; Save line drops under it in a narrow card. */
 .line-form .row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -621,164 +662,574 @@ function trimRequest(duration, start, end) {
     return { trimStartMs, trimEndMs: Math.min(Math.round(end * 1000), trimStartMs + MAX_CLIP_SECONDS * 1000) };
 }
 
-/**
- * A preview of the picked video with a timeline to choose the part to keep, at most 15 s. The video itself is never
- * changed here: the server cuts the part out after the whole file is uploaded.
- */
-function trimEditor(role) {
-    const editor = element('div', 'editor');
-    editor.hidden = true;
-    const video = element('video');
-    video.playsInline = true;
-    video.preload = 'metadata';
-    const trim = element('div', 'trim');
-    const head = element('span', 'head');
-    const handle = (label) => {
-        const input = element('input');
-        input.type = 'range';
-        input.min = '0';
-        input.step = '0.1';
-        input.setAttribute('aria-label', label);
-        return input;
-    };
-    const startInput = handle(`${role}: start of the part to keep`);
-    const endInput = handle(`${role}: end of the part to keep`);
-    trim.append(element('span', 'track'), element('span', 'sel'), head, startInput, endInput);
-    const row = element('div', 'trim-row');
-    const range = element('span', 'muted');
-    const kept = element('span', 'kept');
-    const play = element('button', 'quiet', '▶ Play part');
-    play.type = 'button';
-    const info = element('span');
-    info.append(kept, document.createTextNode(' '), range);
-    row.append(info, play);
-    editor.append(video, trim, row);
+// ---- clip editor: the pop-up where a picked video gets its part, crop, turn, still and boost ----
+// Nothing here changes the file: the choices go with the upload, and the server applies them when it processes the clip,
+// so a retry gets the same result. The picture is drawn turned and mirrored, as processing will make it.
 
+const VERTICAL = 9 / 16;        // the app shows clips upright, 9:16
+const MIN_CROP = 0.1;           // the server's VideoEdits.MIN_CROP
+const MAX_GAIN_DB = 6;          // the server's VideoEdits.MAX_GAIN_DB
+
+/** The frame's width and height once turned. */
+function turned(width, height, rotate) {
+    return rotate % 180 === 0 ? [width, height] : [height, width];
+}
+
+/** The biggest 9:16 part in the middle of a frame, or all of it when it's already about that shape. */
+function defaultCrop(frameWidth, frameHeight) {
+    const shape = frameWidth / frameHeight;
+    if (Math.abs(shape - VERTICAL) < 0.03) return { x: 0, y: 0, width: 1, height: 1 };
+    if (shape > VERTICAL) {
+        const width = frameHeight * VERTICAL / frameWidth;
+        return { x: (1 - width) / 2, y: 0, width, height: 1 };
+    }
+    const height = frameWidth / VERTICAL / frameHeight;
+    return { x: 0, y: (1 - height) / 2, width: 1, height };
+}
+
+function isWhole(crop) {
+    return crop.x < 0.001 && crop.y < 0.001 && crop.width > 0.999 && crop.height > 0.999;
+}
+
+/** The edits as the server takes them (VideoEdits), or null when there are none. */
+function editsRequest(edit) {
+    if (!edit?.playable) return null;
+    const edits = {};
+    if (edit.crop && !isWhole(edit.crop)) {
+        const round = value => Math.round(value * 10000) / 10000;
+        const crop = { x: round(edit.crop.x), y: round(edit.crop.y), width: round(edit.crop.width), height: round(edit.crop.height) };
+        crop.width = Math.min(crop.width, round(1 - crop.x));
+        crop.height = Math.min(crop.height, round(1 - crop.y));
+        edits.crop = crop;
+    }
+    if (edit.rotate) edits.rotate = edit.rotate;
+    if (edit.flip) edits.flip = true;
+    if (edit.stillAt != null) edits.stillMs = Math.max(0, Math.round((edit.stillAt - edit.start) * 1000));
+    if (edit.gainDb > 0) edits.gainDb = edit.gainDb;
+    return Object.keys(edits).length ? edits : null;
+}
+
+/** One line for the card: what the editor will do to the video. */
+function editSummary(edit) {
+    if (!edit) return '';
+    if (!edit.playable) return 'Uploads whole: this browser can’t play it to edit.';
+    const parts = [`Keeps ${clock(edit.start, true)}–${clock(edit.end, true)} (${(edit.end - edit.start).toFixed(1)} s)`];
+    if (edit.crop && !isWhole(edit.crop)) parts.push('cropped');
+    if (edit.rotate) parts.push(`turned ${edit.rotate}°`);
+    if (edit.flip) parts.push('mirrored');
+    if (edit.stillAt != null) parts.push(`still at ${clock(edit.stillAt, true)}`);
+    if (edit.gainDb > 0) parts.push(`+${edit.gainDb} dB`);
+    return parts.join(' · ');
+}
+
+/** Moves or resizes a crop by a pointer drag, in fractions of the frame; frameShape is its width over its height. */
+function dragCrop(start, handle, dx, dy, locked, frameShape) {
+    const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+    if (handle === 'move') {
+        return { ...start, x: clamp(start.x + dx, 0, 1 - start.width), y: clamp(start.y + dy, 0, 1 - start.height) };
+    }
+    // The corner opposite the one being dragged stays put.
+    const right = handle.includes('e');
+    const bottom = handle.includes('s');
+    const anchorX = right ? start.x : start.x + start.width;
+    const anchorY = bottom ? start.y : start.y + start.height;
+    const roomX = right ? 1 - anchorX : anchorX;
+    const roomY = bottom ? 1 - anchorY : anchorY;
+    let width = clamp(start.width + (right ? dx : -dx), MIN_CROP, roomX);
+    let height = clamp(start.height + (bottom ? dy : -dy), MIN_CROP, roomY);
+    if (locked) {
+        // 9:16 on screen: height in frame fractions follows from width and the frame's shape.
+        const perWidth = frameShape / VERTICAL;
+        height = width * perWidth;
+        if (height > roomY) {
+            height = roomY;
+            width = height / perWidth;
+        }
+        if (height < MIN_CROP) {
+            height = MIN_CROP;
+            width = Math.min(roomX, height / perWidth);
+        }
+    }
+    return {
+        x: right ? anchorX : anchorX - width,
+        y: bottom ? anchorY : anchorY - height,
+        width,
+        height,
+    };
+}
+
+/** The one editor pop-up, shared by every slot. open() resolves with the choices, or null when cancelled. */
+const clipEditor = (() => {
+    let built = null;
+
+    function build() {
+        const dialog = element('dialog', 'clip-editor');
+        dialog.setAttribute('aria-labelledby', 'ce-title');
+        const head = element('div', 'ce-head');
+        const title = element('h2', '', 'Edit clip');
+        title.id = 'ce-title';
+        const fileName = element('span', 'muted ce-file');
+        const close = element('button', 'quiet ce-close', '✕');
+        close.type = 'button';
+        close.setAttribute('aria-label', 'Cancel');
+        head.append(title, fileName, close);
+
+        const stage = element('div', 'ce-stage');
+        const frame = element('div', 'ce-frame');
+        const canvas = element('canvas');
+        canvas.setAttribute('aria-label', 'The video as it will look');
+        const crop = element('div', 'ce-crop');
+        for (const corner of ['nw', 'ne', 'sw', 'se']) {
+            const handle = element('span', 'ce-handle ' + corner);
+            handle.dataset.handle = corner;
+            crop.append(handle);
+        }
+        frame.append(canvas, crop);
+        const unplayable = element('p', 'ce-unplayable', "This browser can’t play that video, so it can’t be edited here. It can still upload whole if it’s up to 15 s.");
+        unplayable.hidden = true;
+        stage.append(frame, unplayable);
+
+        const section = (label, ...content) => {
+            const box = element('div', 'ce-section');
+            box.append(element('span', 'ce-label', label), ...content);
+            return box;
+        };
+        const button = (text, label) => {
+            const b = element('button', 'quiet', text);
+            b.type = 'button';
+            if (label) b.setAttribute('aria-label', label);
+            return b;
+        };
+
+        // Trim: the same two-handle timeline as before.
+        const trim = element('div', 'trim');
+        const head2 = element('span', 'head');
+        const startInput = element('input');
+        const endInput = element('input');
+        for (const [input, label] of [[startInput, 'Start of the part to keep'], [endInput, 'End of the part to keep']]) {
+            input.type = 'range';
+            input.min = '0';
+            input.step = '0.1';
+            input.setAttribute('aria-label', label);
+        }
+        trim.append(element('span', 'track'), element('span', 'sel'), head2, startInput, endInput);
+        const kept = element('span', 'kept');
+        const range = element('span', 'muted');
+        const play = button('▶ Play part');
+        const trimRow = element('div', 'trim-row');
+        const info = element('span');
+        info.append(kept, document.createTextNode(' '), range);
+        trimRow.append(info, play);
+
+        const ratio = button('9:16');
+        const free = button('Free');
+        const whole = button('Whole picture');
+        const cropRow = element('div', 'ce-row');
+        cropRow.append(ratio, free, whole);
+
+        const left = button('↺ Left', 'Turn left');
+        const right = button('↻ Right', 'Turn right');
+        const mirror = button('⇋ Mirror');
+        const turnRow = element('div', 'ce-row');
+        turnRow.append(left, right, mirror);
+
+        const stillCanvas = element('canvas', 'ce-still');
+        stillCanvas.width = 54;
+        stillCanvas.height = 96;
+        const stillText = element('span', 'muted', 'Picked for you');
+        const useFrame = button('Use this frame');
+        const autoStill = button('Auto');
+        const stillRow = element('div', 'ce-row');
+        const stillInfo = element('div', 'ce-still-info');
+        stillInfo.append(stillText);
+        stillRow.append(stillCanvas, stillInfo);
+        const stillButtons = element('div', 'ce-row');
+        stillButtons.append(useFrame, autoStill);
+
+        const gain = element('input');
+        gain.type = 'range';
+        gain.min = '0';
+        gain.max = String(MAX_GAIN_DB);
+        gain.step = '0.5';
+        gain.value = '0';
+        gain.setAttribute('aria-label', 'Volume boost');
+        gain.className = 'ce-gain';
+        const gainValue = element('span', 'muted', '+0 dB');
+        const gainRow = element('div', 'ce-row');
+        gainRow.append(gain, gainValue);
+
+        const tools = element('div', 'ce-tools');
+        tools.append(
+            section('Part to keep', trim, trimRow),
+            section('Crop', cropRow),
+            section('Turn', turnRow),
+            section('Still', stillRow, stillButtons),
+            section('Volume boost', gainRow,
+                element('span', 'note muted', 'Every clip is evened out for loudness; this adds on top, for a quiet voice.')),
+        );
+
+        const body = element('div', 'ce-body');
+        body.append(stage, tools);
+        const problem = element('span', 'problem bad');
+        problem.setAttribute('role', 'alert');
+        const cancel = button('Cancel');
+        const done = element('button', 'primary', 'Use this clip');
+        done.type = 'button';
+        const foot = element('div', 'ce-foot');
+        foot.append(problem, cancel, done);
+        dialog.append(head, body, foot);
+        document.body.append(dialog);
+
+        const video = element('video');
+        video.playsInline = true;
+        video.preload = 'auto';
+
+        return {
+            dialog, fileName, close, frame, canvas, crop, unplayable, trim, head: head2, startInput, endInput, kept, range, play,
+            ratio, free, whole, left, right, mirror, stillCanvas, stillText, useFrame, autoStill, gain, gainValue, tools,
+            problem, cancel, done, video,
+        };
+    }
+
+    let ui = null;
+    let state = null;
+    let resolveOpen = null;
     let objectUrl = null;
-    let duration = null;
-    let start = 0;
-    let end = 0;
-    let loading = false;
     let stopAt = null;
+    let audio = null;   // the boost, heard while previewing
 
-    const show = () => {
-        if (!duration) return;
-        trim.style.setProperty('--a', start / duration);
-        trim.style.setProperty('--b', end / duration);
-        startInput.value = start;
-        endInput.value = end;
-        startInput.setAttribute('aria-valuetext', clock(start, true));
-        endInput.setAttribute('aria-valuetext', clock(end, true));
-        // The handle nearer the end goes on top, so two handles close together can both still be grabbed.
-        startInput.classList.toggle('raised', start > duration / 2);
-        const length = end - start;
-        kept.textContent = `Keeps ${length.toFixed(1)}\u00a0s`;
-        kept.className = 'kept' + (length > MAX_CLIP_SECONDS + 0.001 ? ' bad' : '');
-        range.textContent = `${clock(start, true)}–${clock(end, true)} of ${clock(duration, true)}`;
-    };
-    const showPlayhead = () => {
-        if (duration) trim.style.setProperty('--t', Math.min(1, video.currentTime / duration));
-    };
-    const stop = () => {
+    function finish(result) {
+        ui.video.pause();
         stopAt = null;
-        video.pause();
-        play.textContent = '▶ Play part';
-    };
-    // timeupdate comes only a few times a second; checking every frame stops playback right at the end handle.
-    const watch = () => {
-        showPlayhead();
-        if (stopAt == null) return;
-        if (video.currentTime >= stopAt || video.ended) {
-            stop();
-            video.currentTime = end;
-            showPlayhead();
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+        ui.video.removeAttribute('src');
+        ui.video.load();
+        if (ui.dialog.open) ui.dialog.close();
+        const resolve = resolveOpen;
+        resolveOpen = null;
+        state = null;
+        resolve?.(result);
+    }
+
+    function frameShape() {
+        const [width, height] = turned(state.videoWidth, state.videoHeight, state.rotate);
+        return width / height;
+    }
+
+    /** Sizes the frame to fit the stage, the canvas to the turned picture, and places the crop. */
+    function layout() {
+        if (!state?.playable) return;
+        const [width, height] = turned(state.videoWidth, state.videoHeight, state.rotate);
+        const stage = ui.frame.parentElement.getBoundingClientRect();
+        const scale = Math.min(stage.width / width, (stage.height || 480) / height);
+        ui.frame.style.width = `${Math.floor(width * scale)}px`;
+        ui.frame.style.height = `${Math.floor(height * scale)}px`;
+        const detail = Math.min(1, 720 / Math.max(width, height));
+        ui.canvas.width = Math.round(width * detail);
+        ui.canvas.height = Math.round(height * detail);
+        showCrop();
+        draw();
+    }
+
+    function draw() {
+        if (!state?.playable || ui.video.readyState < 2) return;
+        const context = ui.canvas.getContext('2d');
+        const { width, height } = ui.canvas;
+        const [turnedWidth] = turned(state.videoWidth, state.videoHeight, state.rotate);
+        const scale = width / turnedWidth;
+        context.save();
+        context.clearRect(0, 0, width, height);
+        context.translate(width / 2, height / 2);
+        if (state.flip) context.scale(-1, 1);
+        context.rotate(state.rotate * Math.PI / 180);
+        context.drawImage(ui.video, -state.videoWidth * scale / 2, -state.videoHeight * scale / 2,
+            state.videoWidth * scale, state.videoHeight * scale);
+        context.restore();
+        dimOutsideCrop(context, width, height);
+    }
+
+    /** Darkens what the crop leaves out, so the kept part stands out. */
+    function dimOutsideCrop(context, width, height) {
+        const { x, y, width: w, height: h } = state.crop;
+        context.fillStyle = 'rgba(0, 0, 0, 0.6)';
+        context.fillRect(0, 0, width, y * height);
+        context.fillRect(0, (y + h) * height, width, (1 - y - h) * height);
+        context.fillRect(0, y * height, x * width, h * height);
+        context.fillRect((x + w) * width, y * height, (1 - x - w) * width, h * height);
+    }
+
+    function showCrop() {
+        draw();
+        const crop = state.crop;
+        Object.assign(ui.crop.style, {
+            left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.width * 100}%`, height: `${crop.height * 100}%`,
+        });
+        ui.ratio.classList.toggle('on', state.locked);
+        ui.free.classList.toggle('on', !state.locked);
+        ui.ratio.setAttribute('aria-pressed', String(state.locked));
+        ui.free.setAttribute('aria-pressed', String(!state.locked));
+    }
+
+    function showTrim() {
+        const { duration, start, end } = state;
+        ui.trim.style.setProperty('--a', start / duration);
+        ui.trim.style.setProperty('--b', end / duration);
+        ui.startInput.value = start;
+        ui.endInput.value = end;
+        ui.startInput.setAttribute('aria-valuetext', clock(start, true));
+        ui.endInput.setAttribute('aria-valuetext', clock(end, true));
+        ui.startInput.classList.toggle('raised', start > duration / 2);
+        ui.kept.textContent = `Keeps ${(end - start).toFixed(1)} s`;
+        ui.range.textContent = `${clock(start, true)}–${clock(end, true)} of ${clock(duration, true)}`;
+        if (state.stillAt != null && (state.stillAt < start || state.stillAt >= end)) {
+            state.stillAt = null;
+            showStill();
+        }
+        check();
+    }
+
+    function showStill() {
+        const context = ui.stillCanvas.getContext('2d');
+        context.fillStyle = '#000';
+        context.fillRect(0, 0, ui.stillCanvas.width, ui.stillCanvas.height);
+        if (state.stillAt == null) {
+            ui.stillText.textContent = 'Picked for you: about 1 s in';
             return;
         }
-        requestAnimationFrame(watch);
-    };
-    const playPart = () => {
+        ui.stillText.textContent = `The frame at ${clock(state.stillAt, true)}`;
+        const { width, height } = ui.canvas;
+        const crop = state.crop;
+        context.drawImage(ui.canvas, crop.x * width, crop.y * height, crop.width * width, crop.height * height,
+            0, 0, ui.stillCanvas.width, ui.stillCanvas.height);
+    }
+
+    function showGain() {
+        ui.gain.value = state.gainDb;
+        ui.gainValue.textContent = `+${state.gainDb} dB`;
+        if (audio) audio.gain.gain.value = 10 ** (state.gainDb / 20);
+    }
+
+    function check() {
+        const wrong = state.playable ? trimProblem(state.duration, state.start, state.end) : null;
+        ui.problem.textContent = wrong ?? '';
+        ui.done.disabled = Boolean(wrong);
+        return wrong;
+    }
+
+    function stop() {
+        stopAt = null;
+        ui.video.pause();
+        ui.play.textContent = '▶ Play part';
+    }
+
+    function tick() {
+        if (!state) return;
+        draw();
+        if (state.playable) ui.trim.style.setProperty('--t', Math.min(1, ui.video.currentTime / state.duration));
+        if (stopAt != null && (ui.video.currentTime >= stopAt || ui.video.ended)) {
+            stop();
+            ui.video.currentTime = state.end;
+        }
+        requestAnimationFrame(tick);
+    }
+
+    function playPart() {
+        if (!state?.playable) return;
         if (stopAt != null) {
             stop();
             return;
         }
-        video.currentTime = start;
-        stopAt = end;
-        play.textContent = '■ Stop';
-        video.play().then(() => requestAnimationFrame(watch), () => stop());
-    };
-    play.addEventListener('click', playPart);
-    video.addEventListener('click', playPart);
-    video.addEventListener('seeked', showPlayhead);
-
-    // The handles can't cross, and the part is at least half a second. Widening past 15 s drags the other handle along,
-    // so dragging the end far to the right carries the whole 15 s window there.
-    startInput.addEventListener('input', () => {
-        stop();
-        start = Math.min(Number(startInput.value), end - 0.5);
-        if (end - start > MAX_CLIP_SECONDS) end = start + MAX_CLIP_SECONDS;
-        video.currentTime = start;
-        show();
-    });
-    endInput.addEventListener('input', () => {
-        stop();
-        end = Math.max(Number(endInput.value), start + 0.5);
-        if (end - start > MAX_CLIP_SECONDS) start = end - MAX_CLIP_SECONDS;
-        video.currentTime = end;
-        show();
-    });
-
-    const reset = () => {
-        stop();
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-        objectUrl = null;
-        video.removeAttribute('src');
-        video.load();
-        duration = null;
-        loading = false;
-        editor.hidden = true;
-    };
-
-    /** Shows the picked video. Resolves once its length is known, or with null if this browser can't read it. */
-    const load = file => new Promise(resolve => {
-        reset();
-        if (!file) {
-            resolve(null);
-            return;
-        }
-        loading = true;
-        objectUrl = URL.createObjectURL(file);
-        video.addEventListener('loadedmetadata', () => {
-            loading = false;
-            duration = Number.isFinite(video.duration) ? video.duration : null;
-            if (duration) {
-                start = 0;
-                end = Math.min(duration, MAX_CLIP_SECONDS);
-                startInput.max = endInput.max = String(duration);
-                show();
-                showPlayhead();
-                editor.hidden = false;
+        if (!audio) {
+            try {
+                const context = new AudioContext();
+                const gain = context.createGain();
+                context.createMediaElementSource(ui.video).connect(gain).connect(context.destination);
+                audio = { context, gain };
+            } catch {
+                audio = null;   // no boost while previewing; the upload still gets it
             }
-            resolve(duration);
-        }, { once: true });
-        video.addEventListener('error', () => {
-            loading = false;
-            duration = null;
-            resolve(null);
-        }, { once: true });
-        video.src = objectUrl;
-    });
+        }
+        audio?.context.resume();
+        showGain();
+        ui.video.currentTime = state.start;
+        stopAt = state.end;
+        ui.play.textContent = '■ Stop';
+        ui.video.play().catch(stop);
+    }
 
-    return {
-        element: editor,
-        load,
-        reset,
-        get state() { return { loading, duration, start, end }; },
-        set disabled(value) {
-            for (const field of [startInput, endInput, play]) field.disabled = value;
-            if (value) stop();
-        },
-    };
-}
+    function wire() {
+        ui.close.addEventListener('click', () => finish(null));
+        ui.cancel.addEventListener('click', () => finish(null));
+        ui.dialog.addEventListener('cancel', event => {
+            event.preventDefault();
+            finish(null);
+        });
+        ui.done.addEventListener('click', () => {
+            if (!state || check()) return;
+            const { playable, duration, start, end, rotate, flip, crop, stillAt, gainDb } = state;
+            finish({ playable, duration, start, end, rotate, flip, crop: { ...crop }, stillAt, gainDb });
+        });
+        ui.play.addEventListener('click', playPart);
+        ui.canvas.addEventListener('click', playPart);
+        ui.video.addEventListener('seeked', draw);
+
+        // The handles can't cross, the part is at least half a second, and widening past 15 s drags the other along.
+        ui.startInput.addEventListener('input', () => {
+            stop();
+            state.start = Math.min(Number(ui.startInput.value), state.end - 0.5);
+            if (state.end - state.start > MAX_CLIP_SECONDS) state.end = state.start + MAX_CLIP_SECONDS;
+            ui.video.currentTime = state.start;
+            showTrim();
+        });
+        ui.endInput.addEventListener('input', () => {
+            stop();
+            state.end = Math.max(Number(ui.endInput.value), state.start + 0.5);
+            if (state.end - state.start > MAX_CLIP_SECONDS) state.start = state.end - MAX_CLIP_SECONDS;
+            ui.video.currentTime = state.end;
+            showTrim();
+        });
+
+        ui.ratio.addEventListener('click', () => {
+            state.locked = true;
+            state.crop = defaultCrop(...turned(state.videoWidth, state.videoHeight, state.rotate));
+            showCrop();
+        });
+        ui.free.addEventListener('click', () => {
+            state.locked = false;
+            showCrop();
+        });
+        ui.whole.addEventListener('click', () => {
+            state.locked = false;
+            state.crop = { x: 0, y: 0, width: 1, height: 1 };
+            showCrop();
+        });
+        const turn = by => {
+            state.rotate = (state.rotate + by + 360) % 360;
+            state.crop = state.locked ? defaultCrop(...turned(state.videoWidth, state.videoHeight, state.rotate))
+                : { x: 0, y: 0, width: 1, height: 1 };
+            layout();
+            if (state.stillAt != null) showStill();
+        };
+        ui.left.addEventListener('click', () => turn(-90));
+        ui.right.addEventListener('click', () => turn(90));
+        ui.mirror.addEventListener('click', () => {
+            state.flip = !state.flip;
+            ui.mirror.classList.toggle('on', state.flip);
+            ui.mirror.setAttribute('aria-pressed', String(state.flip));
+            draw();
+            if (state.stillAt != null) showStill();
+        });
+
+        ui.useFrame.addEventListener('click', () => {
+            const at = ui.video.currentTime;
+            if (at < state.start || at >= state.end) {
+                ui.problem.textContent = 'Move to a frame inside the part you keep first: play it, or drag a handle.';
+                return;
+            }
+            state.stillAt = at;
+            draw();
+            showStill();
+            check();
+        });
+        ui.autoStill.addEventListener('click', () => {
+            state.stillAt = null;
+            showStill();
+        });
+        ui.gain.addEventListener('input', () => {
+            state.gainDb = Number(ui.gain.value);
+            showGain();
+        });
+
+        // Dragging the crop, or one of its corners.
+        let drag = null;
+        ui.crop.addEventListener('pointerdown', event => {
+            const handle = event.target.dataset.handle ?? 'move';
+            const rect = ui.frame.getBoundingClientRect();
+            drag = { handle, x: event.clientX, y: event.clientY, rect, start: { ...state.crop } };
+            ui.crop.setPointerCapture(event.pointerId);
+            event.preventDefault();
+        });
+        ui.crop.addEventListener('pointermove', event => {
+            if (!drag) return;
+            const dx = (event.clientX - drag.x) / drag.rect.width;
+            const dy = (event.clientY - drag.y) / drag.rect.height;
+            state.crop = dragCrop(drag.start, drag.handle, dx, dy, state.locked, frameShape());
+            showCrop();
+        });
+        const endDrag = () => {
+            drag = null;
+            if (state?.stillAt != null) showStill();
+        };
+        ui.crop.addEventListener('pointerup', endDrag);
+        ui.crop.addEventListener('pointercancel', endDrag);
+        window.addEventListener('resize', () => { if (ui.dialog.open) layout(); });
+    }
+
+    /**
+     * Opens the editor on a picked file. previous is the last result for the same file, to carry on from.
+     * Resolves with { playable, duration, start, end, rotate, flip, crop, stillAt, gainDb }, or null if cancelled.
+     */
+    function open(file, previous) {
+        if (!ui) {
+            ui = build();
+            wire();
+        }
+        if (resolveOpen) finish(null);
+        ui.fileName.textContent = file.name;
+        ui.problem.textContent = '';
+        ui.unplayable.hidden = true;
+        ui.tools.hidden = false;
+        ui.frame.hidden = false;
+        ui.done.textContent = 'Use this clip';
+        ui.done.disabled = true;
+        stop();
+        objectUrl = URL.createObjectURL(file);
+        state = { playable: false };
+        ui.dialog.showModal();
+        return new Promise(resolve => {
+            resolveOpen = resolve;
+            ui.video.addEventListener('loadeddata', () => {
+                const duration = ui.video.duration;
+                state = {
+                    playable: true,
+                    duration,
+                    videoWidth: ui.video.videoWidth,
+                    videoHeight: ui.video.videoHeight,
+                    start: 0,
+                    end: Math.min(duration, MAX_CLIP_SECONDS),
+                    rotate: 0,
+                    flip: false,
+                    locked: true,
+                    crop: defaultCrop(ui.video.videoWidth, ui.video.videoHeight),
+                    stillAt: null,
+                    gainDb: 0,
+                    ...(previous?.playable ? previous : {}),
+                };
+                if (previous?.playable) state.locked = false;
+                ui.startInput.max = ui.endInput.max = String(duration);
+                ui.mirror.classList.toggle('on', state.flip);
+                layout();
+                showTrim();
+                showStill();
+                showGain();
+                ui.video.currentTime = state.start;
+                requestAnimationFrame(tick);
+            }, { once: true });
+            ui.video.addEventListener('error', () => {
+                state = { playable: false };
+                ui.unplayable.hidden = false;
+                ui.tools.hidden = true;
+                ui.frame.hidden = true;
+                ui.done.textContent = 'Upload it whole';
+                ui.done.disabled = false;
+            }, { once: true });
+            ui.video.src = objectUrl;
+        });
+    }
+
+    return { open };
+})();
 
 /**
  * PUTs a file to a signed S3 link with exactly the headers the server signed. XMLHttpRequest rather than fetch, because
@@ -834,22 +1285,41 @@ function uploadForm(packId, role, clip, live = false) {
     info.append(chosenName, chosenSize);
     picker.append(file, element('span', 'pick', 'Choose video'), info);
     const rules = element('span', 'note muted',
-        'MP4 or MOV, vertical, up to 150\u00a0MB. A clip is up to 15\u00a0s; from a longer video (up to 3\u00a0min) you pick the part to keep.');
-    const editor = trimEditor(role);
-    const loadNote = element('span', 'note muted');
-    loadNote.hidden = true;
+        'MP4 or MOV, up to 150\u00a0MB and 3\u00a0min. The editor opens to pick up to 15\u00a0s, crop it upright, turn it and more.');
+    // Picking a video opens the editor; what it decides shows here, with a way back into it.
+    let edit = null;
+    const summary = element('div', 'edit-summary');
+    summary.hidden = true;
+    const summaryText = element('span');
+    const reedit = element('button', 'quiet', 'Edit');
+    reedit.type = 'button';
+    summary.append(summaryText, reedit);
+    const showEdit = () => {
+        summaryText.textContent = editSummary(edit);
+        summary.hidden = !edit;
+    };
     const pickedVideo = async () => {
         const chosen = file.files[0];
-        loadNote.hidden = true;
-        const duration = await editor.load(chosen && contentTypeOf(chosen) ? chosen : null);
-        if (file.files[0] !== chosen) return;
-        if (chosen && contentTypeOf(chosen) && duration == null) {
-            loadNote.textContent = "This browser can't play that video, so it can't be trimmed here. It uploads whole; up to 15\u00a0s.";
-            loadNote.hidden = false;
+        if (!chosen) return;
+        if (!contentTypeOf(chosen)) {
+            edit = null;
+            showEdit();
+            showProblem('Upload an MP4 or MOV video.');
+            return;
         }
-        const { start, end } = editor.state;
-        showProblem(duration == null ? null : trimProblem(duration, start, end));
+        showProblem(null);
+        const result = await clipEditor.open(chosen, edit);
+        if (file.files[0] !== chosen) return;
+        if (result) {
+            edit = result;
+        } else if (!edit) {
+            // Cancelled before ever using the editor: the pick is undone.
+            file.value = '';
+            showChosen();
+        }
+        showEdit();
     };
+    reedit.addEventListener('click', pickedVideo);
     const showChosen = () => {
         const chosen = file.files[0];
         // Only the name shortens, so the size always shows.
@@ -859,6 +1329,7 @@ function uploadForm(packId, role, clip, live = false) {
     };
     showChosen();
     file.addEventListener('change', () => {
+        edit = null;
         showChosen();
         pickedVideo();
     });
@@ -872,6 +1343,7 @@ function uploadForm(packId, role, clip, live = false) {
         picker.classList.remove('over');
         if (file.disabled || event.dataTransfer.files.length === 0) return;
         file.files = event.dataTransfer.files;
+        edit = null;
         showChosen();
         pickedVideo();
     });
@@ -889,9 +1361,9 @@ function uploadForm(packId, role, clip, live = false) {
 
     if (live) {
         fileLabel.textContent = 'New video';
-        form.append(fileLabel, picker, rules, editor.element, loadNote, problem, progress, note, button);
+        form.append(fileLabel, picker, rules, summary, problem, progress, note, button);
     } else {
-        form.append(captionLabel, caption, fileLabel, picker, rules, editor.element, loadNote, problem, progress, note, button);
+        form.append(captionLabel, caption, fileLabel, picker, rules, summary, problem, progress, note, button);
     }
 
     const showProblem = text => {
@@ -903,9 +1375,7 @@ function uploadForm(packId, role, clip, live = false) {
         event.preventDefault();
         const chosen = file.files[0];
         const text = live ? slotParts.get(role)?.clip?.caption ?? '' : caption.value.trim();
-        const { loading, duration, start, end } = editor.state;
-        const wrong = clipProblem(chosen, text)
-            ?? (loading ? 'The video is still loading. Try again in a moment.' : trimProblem(duration, start, end));
+        const wrong = clipProblem(chosen, text) ?? (edit ? null : 'Open the video in the editor first: tap Edit.');
         showProblem(wrong);
         if (wrong) return;
         // Uploading again replaces this role's clip; check first when it would replace one that's ready.
@@ -915,15 +1385,15 @@ function uploadForm(packId, role, clip, live = false) {
             : `Replace the ${role} clip? The one there now stops being used.`;
         if (current?.status === 'READY' && !confirm(question)) return;
 
-        for (const field of [caption, file, button]) field.disabled = true;
-        editor.disabled = true;
+        for (const field of [caption, file, button, reedit]) field.disabled = true;
         progress.value = 0;
         progress.hidden = false;
         note.textContent = 'Uploading…';
         try {
             const upload = await api.call('POST', `/packs/${encodeURIComponent(packId)}/clips`, {
                 role, caption: text, contentType: contentTypeOf(chosen), sizeBytes: chosen.size,
-                ...trimRequest(duration, start, end),
+                ...(edit.playable ? trimRequest(edit.duration, edit.start, edit.end) : {}),
+                ...(editsRequest(edit) ? { edits: editsRequest(edit) } : {}),
             });
             await putFile(upload.uploadUrl, upload.headers, chosen, share => {
                 progress.value = share;
@@ -934,8 +1404,8 @@ function uploadForm(packId, role, clip, live = false) {
             await api.call('POST', `/clips/${encodeURIComponent(upload.clipId)}/complete`);
             file.value = '';
             showChosen();
-            editor.reset();
-            loadNote.hidden = true;
+            edit = null;
+            showEdit();
             progress.hidden = true;
             note.textContent = '';
             button.textContent = live ? 'Replace video' : 'Replace clip';
@@ -945,8 +1415,7 @@ function uploadForm(packId, role, clip, live = false) {
             note.textContent = '';
             showProblem(error instanceof ApiError && error.requestId ? `${error.message} (request ${error.requestId})` : error.message);
         } finally {
-            for (const field of [caption, file, button]) field.disabled = false;
-            editor.disabled = false;
+            for (const field of [caption, file, button, reedit]) field.disabled = false;
         }
     });
     return form;
@@ -1013,17 +1482,54 @@ function slotCard(packId, role, clip, mode) {
     const failure = element('span', 'bad');
     const pending = element('span', 'pending');
     pending.setAttribute('role', 'status');
-    card.append(top, element('span', 'hint muted', ROLE_HINTS[role]), caption, failure, pending);
+    const preview = element('div');
+    card.append(top, element('span', 'hint muted', ROLE_HINTS[role]), preview, caption, failure, pending);
     if (mode === 'draft') card.append(uploadForm(packId, role, clip));
     if (mode === 'live' && clip) card.append(lineForm(packId, role, clip), uploadForm(packId, role, clip, true));
-    const parts = { card, state, caption, failure, pending };
+    const parts = { card, state, caption, failure, pending, preview };
     slotParts.set(role, parts);
     fillSlot(parts, clip);
     return card;
 }
 
+/**
+ * The processed clip, to check it: its still, then the video as people get it (trimmed, cropped, evened out) once
+ * clicked. Rebuilt only when the clip itself changes, not when the page refetches and the links are signed again.
+ */
+function fillPreview(parts, clip) {
+    const key = clip?.videoUrl ? new URL(clip.videoUrl).pathname : null;
+    if (key === parts.previewKey) return;
+    parts.previewKey = key;
+    if (!key) {
+        parts.preview.replaceChildren();
+        return;
+    }
+    const button = element('button', 'clip-preview');
+    button.type = 'button';
+    button.setAttribute('aria-label', `Play the ${clip.role} clip`);
+    if (clip.thumbUrl) {
+        const still = element('img');
+        still.src = clip.thumbUrl;
+        still.alt = '';
+        button.append(still);
+    }
+    button.append(element('span', 'play', '▶'));
+    button.addEventListener('click', () => {
+        const video = element('video');
+        video.src = clip.videoUrl;
+        video.controls = true;
+        video.autoplay = true;
+        video.playsInline = true;
+        const box = element('div', 'clip-preview');
+        box.append(video);
+        button.replaceWith(box);
+    }, { once: true });
+    parts.preview.replaceChildren(button);
+}
+
 /** Shows a clip's state in its card, leaving the upload form (and anything typed in it) alone. */
 function fillSlot(parts, clip) {
+    fillPreview(parts, clip);
     parts.clip = clip;
     const state = clip ? CLIP_STATES[clip.status] ?? { label: clip.status, className: 'muted' } : { label: 'No clip yet', className: 'muted' };
     parts.state.className = 'state ' + state.className;
