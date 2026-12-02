@@ -10,6 +10,7 @@ struct RecordVoiceSheet: View {
     @State private var recorders: [ClipRole: YellRecorder] = Dictionary(uniqueKeysWithValues: ClipRole.allCases.map { ($0, YellRecorder()) })
     @State private var captions: [ClipRole: String] = [:]
     @State private var failure: String?
+    @FocusState private var typing: Field?
 
     private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "RecordVoiceSheet")
 
@@ -29,6 +30,7 @@ struct RecordVoiceSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     SectionLabel("NAME")
                     TextField("My voice", text: $title)
+                        .focused($typing, equals: .name)
                         .font(Theme.text(17, weight: .semibold))
                         .padding(14)
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
@@ -40,7 +42,7 @@ struct RecordVoiceSheet: View {
                     MomentRecorder(role: role, recorder: recorders[role]!, caption: Binding(
                         get: { captions[role] ?? "" },
                         set: { captions[role] = String($0.prefix(120)) }
-                    )) { message in
+                    ), typing: $typing, stopTyping: stopTyping) { message in
                         failure = message
                     }
                 }
@@ -57,7 +59,9 @@ struct RecordVoiceSheet: View {
                 .opacity(ready.isEmpty ? 0.5 : 1)
             }
             .padding(EdgeInsets(top: 24, leading: 20, bottom: 24, trailing: 20))
+            .onBlankTap(perform: stopTyping)
         }
+        .scrollDismissesKeyboard(.immediately)
         .background(Theme.background)
         .foregroundStyle(Theme.ink)
         .presentationDetents([.large])
@@ -80,6 +84,10 @@ struct RecordVoiceSheet: View {
         }
     }
 
+    private func stopTyping() {
+        typing = nil
+    }
+
     private func save() {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
@@ -94,11 +102,19 @@ struct RecordVoiceSheet: View {
     }
 }
 
+/// The field being typed in on the recording sheet.
+private enum Field: Hashable {
+    case name
+    case line(ClipRole)
+}
+
 /// Record, play back or redo one moment's clip, with its line.
 private struct MomentRecorder: View {
     let role: ClipRole
     let recorder: YellRecorder
     @Binding var caption: String
+    var typing: FocusState<Field?>.Binding
+    let stopTyping: () -> Void
     let fail: (String) -> Void
 
     var body: some View {
@@ -110,6 +126,7 @@ private struct MomentRecorder: View {
                 .font(Theme.text(13, relativeTo: .footnote))
                 .foregroundStyle(Theme.muted)
             TextField("The line, word for word", text: $caption)
+                .focused(typing, equals: .line(role))
                 .font(Theme.text(16, weight: .semibold))
                 .padding(12)
                 .background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
@@ -157,6 +174,7 @@ private struct MomentRecorder: View {
             .buttonStyle(.plain)
         }
         .padding(16)
+        .onBlankTap(perform: stopTyping)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 }
