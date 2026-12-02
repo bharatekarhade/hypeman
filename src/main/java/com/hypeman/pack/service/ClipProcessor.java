@@ -8,7 +8,9 @@ import com.hypeman.media.service.MediaStorage;
 import com.hypeman.pack.model.Clip;
 import com.hypeman.pack.model.ClipTrim;
 import com.hypeman.pack.model.ClipUploadedEvent;
+import com.hypeman.pack.model.Pack;
 import com.hypeman.pack.repository.ClipRepository;
+import com.hypeman.pack.repository.PackRepository;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -45,13 +47,16 @@ public class ClipProcessor {
     private static final long MAX_SOURCE_MS = 180_500;
 
     private final ClipRepository clipRepository;
+    private final PackRepository packRepository;
     private final MediaStorage mediaStorage;
     private final ClipTranscoder transcoder;
     private final TransactionTemplate newTransaction;
     private final ExecutorService queue = Executors.newSingleThreadExecutor(Thread.ofPlatform().name("clip-processing").factory());
 
-    ClipProcessor(ClipRepository clipRepository, MediaStorage mediaStorage, ClipTranscoder transcoder, PlatformTransactionManager transactions) {
+    ClipProcessor(ClipRepository clipRepository, PackRepository packRepository, MediaStorage mediaStorage, ClipTranscoder transcoder,
+                  PlatformTransactionManager transactions) {
         this.clipRepository = clipRepository;
+        this.packRepository = packRepository;
         this.mediaStorage = mediaStorage;
         this.transcoder = transcoder;
         this.newTransaction = new TransactionTemplate(transactions);
@@ -103,23 +108,36 @@ public class ClipProcessor {
             mediaStorage.upload(audioKey, outputs.audio(), "audio/mp4");
             mediaStorage.upload(alarmKey, outputs.alarm(), "audio/x-caf");
             mediaStorage.upload(thumbKey, outputs.thumb(), "image/jpeg");
-            finish(clipId, sourceKey, clip -> clip.markReady(videoKey, audioKey, alarmKey, thumbKey, (int) clipLengthMs));
+            finish(clipId, sourceKey,
+                    clip -> clip.markReady(videoKey, audioKey, alarmKey, thumbKey, (int) clipLengthMs),
+                    clip -> {
+                        clip.replacementReady(videoKey, audioKey, alarmKey, thumbKey, (int) clipLengthMs);
+                        packRepository.findById(clip.getPackId()).ifPresent(Pack::contentChanged);
+                    });
         } catch (TranscodeException e) {
-            finish(clipId, sourceKey, clip -> clip.markFailed(e.getMessage()));
+            finish(clipId, sourceKey, clip -> clip.markFailed(e.getMessage()), clip -> clip.replacementFailed(e.getMessage()));
         } catch (RuntimeException | IOException e) {
             log.error("Processing clip {} failed", clipId, e);
-            finish(clipId, sourceKey, clip -> clip.markFailed("Processing failed on our side. Complete the upload again to retry."));
+            String reason = "Processing failed on our side. Complete the upload again to retry.";
+            finish(clipId, sourceKey, clip -> clip.markFailed(reason), clip -> clip.replacementFailed(reason));
         } finally {
             deleteQuietly(workDir);
         }
     }
 
-    /** Applies the outcome only if the clip still has this original: a newer upload makes this run moot. */
-    private void finish(UUID clipId, String sourceKey, Consumer<Clip> outcome) {
+    /**
+     * Applies the outcome to whichever video this was: the clip's own, or a live clip's replacement. A newer upload makes
+     * this run moot, and then nothing changes.
+     */
+    private void finish(UUID clipId, String sourceKey, Consumer<Clip> live, Consumer<Clip> replacement) {
         try {
-            newTransaction.executeWithoutResult(status -> clipRepository.findById(clipId)
-                    .filter(clip -> sourceKey.equals(clip.getSourceKey()))
-                    .ifPresent(outcome));
+            newTransaction.executeWithoutResult(status -> clipRepository.findById(clipId).ifPresent(clip -> {
+                if (sourceKey.equals(clip.getPendingSourceKey())) {
+                    replacement.accept(clip);
+                } else if (sourceKey.equals(clip.getSourceKey())) {
+                    live.accept(clip);
+                }
+            }));
         } catch (RuntimeException e) {
             log.error("Could not record the processing result for clip {}", clipId, e);
         }

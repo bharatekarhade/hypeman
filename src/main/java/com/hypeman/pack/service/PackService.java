@@ -109,8 +109,9 @@ public class PackService {
         if (!Objects.equals(creatorId, pack.getCreatorId())) {
             throw new ApplicationException("PACK_NOT_OWNED", "You don't have permission to upload clips for this pack.");
         }
-        if (pack.getStatus() != PackStatus.DRAFT) {
-            throw new ApplicationException("PACK_NOT_EDITABLE", "Only a draft pack can take new clips.");
+        boolean live = pack.getStatus() == PackStatus.PUBLISHED;
+        if (!live && pack.getStatus() != PackStatus.DRAFT && pack.getStatus() != PackStatus.IN_REVIEW) {
+            throw new ApplicationException("PACK_NOT_EDITABLE", "A pulled pack can't take new clips.");
         }
         if (caption == null || caption.isBlank() || caption.trim().length() > MAX_CAPTION_LENGTH) {
             throw new ApplicationException("VALIDATION_FAILED", "The caption must not be blank or over 120 characters.");
@@ -124,11 +125,20 @@ public class PackService {
         if (trim != null && trim.lengthMs() > ClipTrim.MAX_LENGTH_MS) {
             throw new ApplicationException("VALIDATION_FAILED", "The part to keep can be up to 15 seconds.");
         }
+        String extension = QUICKTIME_CONTENT_TYPE.equalsIgnoreCase(contentType) ? "mov" : "mp4";
+        if (live) {
+            // A live pack has all four clips; the new video waits beside the current one, which stays live until it's
+            // processed. Its line is changed on its own (editCaption), so a failed upload can't leave a mismatched line.
+            Clip clip = clipRepository.findByPackIdAndRole(packId, role)
+                    .orElseThrow(() -> new ApplicationException("CLIP_NOT_FOUND", "That clip doesn't exist."));
+            clip.replacementStarted(sourceKey(packId, role, Ids.uuidV7(clock), extension), trim);
+            PresignedUpload upload = mediaStorage.presignUpload(clip.getPendingSourceKey(), contentType, sizeBytes);
+            return new ClipUpload(clip.getId(), upload.url(), upload.headers(), upload.expiresAt());
+        }
         String trimmedCaption = caption.trim();
         Clip clip = clipRepository.findByPackIdAndRole(packId, role)
                 .orElseGet(() -> clipRepository.save(new Clip(packId, role, trimmedCaption)));
         clip.updateCaption(trimmedCaption);
-        String extension = QUICKTIME_CONTENT_TYPE.equalsIgnoreCase(contentType) ? "mov" : "mp4";
         clip.uploadStarted(sourceKey(packId, role, Ids.uuidV7(clock), extension), trim);
         PresignedUpload upload = mediaStorage.presignUpload(clip.getSourceKey(), contentType, sizeBytes);
         return new ClipUpload(clip.getId(), upload.url(), upload.headers(), upload.expiresAt());
@@ -143,6 +153,9 @@ public class PackService {
     public Clip completeClipUpload(UUID clipId) {
         Clip clip = clipRepository.findById(clipId)
                 .orElseThrow(() -> new ApplicationException("CLIP_NOT_FOUND", "That clip doesn't exist."));
+        if (clip.getPendingSourceKey() != null) {
+            return completeReplacement(clip);
+        }
         boolean processing = clip.getStatus() == ClipStatus.PROCESSING
                 && (clip.getUpdatedAt() == null || clip.getUpdatedAt().isAfter(clock.instant().minus(STUCK_PROCESSING)));
         if (processing || clip.getStatus() == ClipStatus.READY) {
@@ -154,6 +167,60 @@ public class PackService {
         clip.markProcessing();
         events.publishEvent(new ClipUploadedEvent(clip.getId(), clip.getSourceKey(), clip.getTrim()));
         return clip;
+    }
+
+    /** The same for a live pack's replacement video: the live clip stays as it is while this one is processed. */
+    private Clip completeReplacement(Clip clip) {
+        boolean processing = clip.getPendingStatus() == ClipStatus.PROCESSING
+                && (clip.getUpdatedAt() == null || clip.getUpdatedAt().isAfter(clock.instant().minus(STUCK_PROCESSING)));
+        if (processing) {
+            return clip;
+        }
+        if (mediaStorage.sizeOf(clip.getPendingSourceKey()) < 0) {
+            throw new ApplicationException("UPLOAD_NOT_FOUND", "The clip's video hasn't been uploaded yet.");
+        }
+        clip.replacementProcessing();
+        events.publishEvent(new ClipUploadedEvent(clip.getId(), clip.getPendingSourceKey(), clip.getPendingTrim()));
+        return clip;
+    }
+
+    /**
+     * New details for a draft or live pack. A live one's phones pick them up with the next version. The free/paid choice,
+     * App Store product and slug can't change.
+     */
+    @Transactional
+    public Pack editPack(UUID packId, String title, String description, boolean isExplicit) {
+        Pack pack = editablePack(packId);
+        if (title == null || title.isBlank() || title.trim().length() > MAX_TITLE_LENGTH) {
+            throw new ApplicationException("VALIDATION_FAILED", "The title must not be blank or over 60 characters.");
+        }
+        if (description == null) {
+            throw new ApplicationException("VALIDATION_FAILED", "The description must not be missing.");
+        }
+        return pack.edit(title.trim(), description.trim(), isExplicit);
+    }
+
+    /** A clip's spoken line, changed on its own: on a live pack, phones pick it up with the next version. */
+    @Transactional
+    public Clip editCaption(UUID clipId, String caption) {
+        Clip clip = clipRepository.findById(clipId)
+                .orElseThrow(() -> new ApplicationException("CLIP_NOT_FOUND", "That clip doesn't exist."));
+        Pack pack = editablePack(clip.getPackId());
+        if (caption == null || caption.isBlank() || caption.trim().length() > MAX_CAPTION_LENGTH) {
+            throw new ApplicationException("VALIDATION_FAILED", "The caption must not be blank or over 120 characters.");
+        }
+        clip.updateCaption(caption.trim());
+        pack.contentChanged();
+        return clip;
+    }
+
+    /** A pack that can still change: a draft, one in review, or a live one. A pulled pack is frozen for its buyers. */
+    private Pack editablePack(UUID packId) {
+        Pack pack = findPack(packId);
+        if (pack.getStatus() == PackStatus.REMOVED || pack.getStatus() == PackStatus.REJECTED) {
+            throw new ApplicationException("PACK_NOT_EDITABLE", "A pulled pack can't be changed.");
+        }
+        return pack;
     }
 
     /** A draft goes live once all four clips are ready. IN_REVIEW is allowed too, for creator packs once review exists. */

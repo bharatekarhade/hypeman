@@ -236,11 +236,99 @@ class PackServiceTests {
     }
 
     @Test
-    void aPublishedPackCannotTakeNewClips() {
-        Pack pack = publishedPack();
+    void aPulledPackCannotTakeNewClips() {
+        Pack pack = service.remove(publishedPack().getId());
 
         assertFailsWith("PACK_NOT_EDITABLE",
                 () -> service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "Sneaky.", "video/mp4", SIZE));
+    }
+
+    @Test
+    void aLivePacksNewVideoWaitsBesideTheCurrentOneThenSwapsIn() {
+        Pack pack = publishedPack();
+        Clip before = clips.findByPackIdAndRole(pack.getId(), ClipRole.NAG).orElseThrow();
+
+        UUID clipId = service.requestClipUpload(pack.getId(), ADMIN, ClipRole.NAG, "Ignored on a live pack", "video/mp4", SIZE,
+                new ClipTrim(1_000, 6_000)).clipId();
+
+        Clip waiting = clips.findById(clipId).orElseThrow();
+        assertThat(waiting.getStatus()).as("the live clip stays live").isEqualTo(ClipStatus.READY);
+        assertThat(waiting.getVideoKey()).isEqualTo(before.getVideoKey());
+        assertThat(waiting.getCaption()).isEqualTo(before.getCaption());
+        assertThat(waiting.getPendingStatus()).isEqualTo(ClipStatus.UPLOADING);
+        assertThat(waiting.getPendingSourceKey()).isNotEqualTo(before.getSourceKey());
+
+        service.completeClipUpload(clipId);
+        Clip swapped = waitUntilReplaced(clipId);
+
+        assertThat(swapped.getPendingStatus()).isNull();
+        assertThat(swapped.getStatus()).isEqualTo(ClipStatus.READY);
+        assertThat(swapped.getVideoKey()).isNotEqualTo(before.getVideoKey());
+        assertThat(swapped.getSourceKey()).isEqualTo(waiting.getPendingSourceKey());
+        assertThat(swapped.getTrim()).isEqualTo(new ClipTrim(1_000, 6_000));
+        assertThat(packs.findById(pack.getId()).orElseThrow().getContentVersion()).isEqualTo(pack.getContentVersion() + 1);
+    }
+
+    @Test
+    void aFailedReplacementLeavesTheLiveClipAsItWas() {
+        Pack pack = publishedPack();
+        Clip before = clips.findByPackIdAndRole(pack.getId(), ClipRole.START).orElseThrow();
+        when(transcoder.probe(any())).thenReturn(new Probe(16_200, true, true));
+
+        UUID clipId = service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE).clipId();
+        service.completeClipUpload(clipId);
+        Clip after = waitUntilReplaced(clipId);
+
+        assertThat(after.getPendingStatus()).isEqualTo(ClipStatus.FAILED);
+        assertThat(after.getPendingFailureReason()).isEqualTo("Clips can be up to 15 seconds; this one is 16.");
+        assertThat(after.getStatus()).isEqualTo(ClipStatus.READY);
+        assertThat(after.getVideoKey()).isEqualTo(before.getVideoKey());
+        assertThat(packs.findById(pack.getId()).orElseThrow().getContentVersion()).isEqualTo(pack.getContentVersion());
+    }
+
+    @Test
+    void editingALivePacksDetailsMovesItsVersionOn() {
+        Pack pack = publishedPack();
+
+        Pack edited = service.editPack(pack.getId(), "  Coach Pro  ", " Louder ", true);
+
+        assertThat(edited.getTitle()).isEqualTo("Coach Pro");
+        assertThat(edited.getDescription()).isEqualTo("Louder");
+        assertThat(edited.isExplicit()).isTrue();
+        assertThat(edited.getSlug()).as("the slug stays").isEqualTo(pack.getSlug());
+        assertThat(edited.isFree()).isTrue();
+        assertThat(edited.getContentVersion()).isEqualTo(pack.getContentVersion() + 1);
+    }
+
+    @Test
+    void editingALineMovesThePacksVersionOn() {
+        Pack pack = publishedPack();
+        Clip clip = clips.findByPackIdAndRole(pack.getId(), ClipRole.CONGRATS).orElseThrow();
+
+        service.editCaption(clip.getId(), "  That's it!  ");
+
+        assertThat(clips.findById(clip.getId()).orElseThrow().getCaption()).isEqualTo("That's it!");
+        assertThat(packs.findById(pack.getId()).orElseThrow().getContentVersion()).isEqualTo(pack.getContentVersion() + 1);
+        assertFailsWith("VALIDATION_FAILED", () -> service.editCaption(clip.getId(), " "));
+        assertFailsWith("VALIDATION_FAILED", () -> service.editCaption(clip.getId(), "x".repeat(121)));
+    }
+
+    @Test
+    void aPulledPackCannotBeEdited() {
+        Pack pack = service.remove(publishedPack().getId());
+        Clip clip = clips.findByPackIdAndRole(pack.getId(), ClipRole.START).orElseThrow();
+
+        assertFailsWith("PACK_NOT_EDITABLE", () -> service.editPack(pack.getId(), "New", "New", false));
+        assertFailsWith("PACK_NOT_EDITABLE", () -> service.editCaption(clip.getId(), "New"));
+    }
+
+    @Test
+    void editedDetailsAreChecked() {
+        Pack pack = draft();
+
+        assertFailsWith("VALIDATION_FAILED", () -> service.editPack(pack.getId(), " ", "Fine", false));
+        assertFailsWith("VALIDATION_FAILED", () -> service.editPack(pack.getId(), "x".repeat(61), "Fine", false));
+        assertFailsWith("PACK_NOT_FOUND", () -> service.editPack(UUID.randomUUID(), "Fine", "Fine", false));
     }
 
     @Test
@@ -531,6 +619,11 @@ class PackServiceTests {
     private Clip completeAndWait(UUID clipId) {
         service.completeClipUpload(clipId);
         return waitUntilProcessed(clipId);
+    }
+
+    private Clip waitUntilReplaced(UUID clipId) {
+        return await().atMost(Duration.ofSeconds(10))
+                .until(() -> clips.findById(clipId).orElseThrow(), clip -> clip.getPendingStatus() != ClipStatus.PROCESSING);
     }
 
     private Clip waitUntilProcessed(UUID clipId) {
