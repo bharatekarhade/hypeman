@@ -1,5 +1,6 @@
 package com.hypeman.pack.service;
 
+import com.hypeman.media.model.VideoEdits;
 import com.hypeman.media.service.ClipTranscoder;
 import com.hypeman.media.service.ClipTranscoder.Outputs;
 import com.hypeman.media.service.ClipTranscoder.Probe;
@@ -66,11 +67,14 @@ public class ClipProcessor {
     /** Only after commit, so the queue never sees a clip whose PROCESSING status was rolled back. */
     @TransactionalEventListener
     void onUploaded(ClipUploadedEvent event) {
-        queue.execute(() -> process(event.clipId(), event.sourceKey(), event.trim()));
+        queue.execute(() -> process(event.clipId(), event.sourceKey(), event.trim(), event.edits()));
     }
 
-    /** @param trim the part of the original to keep, or null for all of it */
-    void process(UUID clipId, String sourceKey, ClipTrim trim) {
+    /**
+     * @param trim  the part of the original to keep, or null for all of it
+     * @param edits crop, rotation and the rest, or null for none
+     */
+    void process(UUID clipId, String sourceKey, ClipTrim trim, VideoEdits edits) {
         Path workDir = null;
         try {
             workDir = Files.createTempDirectory("clip-");
@@ -98,7 +102,7 @@ public class ClipProcessor {
                 startMs = trim.startMs();
                 lengthMs = Math.min(trim.endMs(), probe.durationMs()) - startMs;
             }
-            Outputs outputs = transcoder.transcode(source, workDir, startMs, lengthMs);
+            Outputs outputs = transcoder.transcode(source, workDir, startMs, lengthMs, edits);
             long clipLengthMs = lengthMs;
             String videoKey = processedKey(sourceKey, "video", "mp4");
             String audioKey = processedKey(sourceKey, "audio", "m4a");

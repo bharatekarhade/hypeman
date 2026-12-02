@@ -2,6 +2,7 @@ package com.hypeman.pack.service;
 
 import com.hypeman.common.ApplicationException;
 import com.hypeman.common.Ids;
+import com.hypeman.media.model.VideoEdits;
 import com.hypeman.media.service.MediaStorage;
 import com.hypeman.media.service.MediaStorage.PresignedUpload;
 import com.hypeman.pack.model.CatalogPack;
@@ -105,6 +106,13 @@ public class PackService {
     @Transactional
     public ClipUpload requestClipUpload(UUID packId, UUID creatorId, ClipRole role, String caption, String contentType, long sizeBytes,
                                         ClipTrim trim) {
+        return requestClipUpload(packId, creatorId, role, caption, contentType, sizeBytes, trim, null);
+    }
+
+    /** @param edits crop, rotation, mirroring, the still and a volume boost for processing to apply; null for none */
+    @Transactional
+    public ClipUpload requestClipUpload(UUID packId, UUID creatorId, ClipRole role, String caption, String contentType, long sizeBytes,
+                                        ClipTrim trim, VideoEdits edits) {
         Pack pack = findPack(packId);
         if (!Objects.equals(creatorId, pack.getCreatorId())) {
             throw new ApplicationException("PACK_NOT_OWNED", "You don't have permission to upload clips for this pack.");
@@ -125,13 +133,16 @@ public class PackService {
         if (trim != null && trim.lengthMs() > ClipTrim.MAX_LENGTH_MS) {
             throw new ApplicationException("VALIDATION_FAILED", "The part to keep can be up to 15 seconds.");
         }
+        if (edits != null && edits.problem() != null) {
+            throw new ApplicationException("VALIDATION_FAILED", edits.problem());
+        }
         String extension = QUICKTIME_CONTENT_TYPE.equalsIgnoreCase(contentType) ? "mov" : "mp4";
         if (live) {
             // A live pack has all four clips; the new video waits beside the current one, which stays live until it's
             // processed. Its line is changed on its own (editCaption), so a failed upload can't leave a mismatched line.
             Clip clip = clipRepository.findByPackIdAndRole(packId, role)
                     .orElseThrow(() -> new ApplicationException("CLIP_NOT_FOUND", "That clip doesn't exist."));
-            clip.replacementStarted(sourceKey(packId, role, Ids.uuidV7(clock), extension), trim);
+            clip.replacementStarted(sourceKey(packId, role, Ids.uuidV7(clock), extension), trim, edits);
             PresignedUpload upload = mediaStorage.presignUpload(clip.getPendingSourceKey(), contentType, sizeBytes);
             return new ClipUpload(clip.getId(), upload.url(), upload.headers(), upload.expiresAt());
         }
@@ -139,7 +150,7 @@ public class PackService {
         Clip clip = clipRepository.findByPackIdAndRole(packId, role)
                 .orElseGet(() -> clipRepository.save(new Clip(packId, role, trimmedCaption)));
         clip.updateCaption(trimmedCaption);
-        clip.uploadStarted(sourceKey(packId, role, Ids.uuidV7(clock), extension), trim);
+        clip.uploadStarted(sourceKey(packId, role, Ids.uuidV7(clock), extension), trim, edits);
         PresignedUpload upload = mediaStorage.presignUpload(clip.getSourceKey(), contentType, sizeBytes);
         return new ClipUpload(clip.getId(), upload.url(), upload.headers(), upload.expiresAt());
     }
@@ -165,7 +176,7 @@ public class PackService {
             throw new ApplicationException("UPLOAD_NOT_FOUND", "The clip's video hasn't been uploaded yet.");
         }
         clip.markProcessing();
-        events.publishEvent(new ClipUploadedEvent(clip.getId(), clip.getSourceKey(), clip.getTrim()));
+        events.publishEvent(new ClipUploadedEvent(clip.getId(), clip.getSourceKey(), clip.getTrim(), clip.getEdits()));
         return clip;
     }
 
@@ -180,7 +191,7 @@ public class PackService {
             throw new ApplicationException("UPLOAD_NOT_FOUND", "The clip's video hasn't been uploaded yet.");
         }
         clip.replacementProcessing();
-        events.publishEvent(new ClipUploadedEvent(clip.getId(), clip.getPendingSourceKey(), clip.getPendingTrim()));
+        events.publishEvent(new ClipUploadedEvent(clip.getId(), clip.getPendingSourceKey(), clip.getPendingTrim(), clip.getPendingEdits()));
         return clip;
     }
 

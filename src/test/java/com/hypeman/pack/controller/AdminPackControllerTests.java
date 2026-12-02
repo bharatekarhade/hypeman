@@ -62,7 +62,7 @@ class AdminPackControllerTests {
     @BeforeEach
     void fakeS3AndFfmpeg() {
         when(transcoder.probe(any())).thenReturn(new Probe(4_200, true, true));
-        when(transcoder.transcode(any(), any(), anyLong(), anyLong()))
+        when(transcoder.transcode(any(), any(), anyLong(), anyLong(), any()))
                 .thenReturn(new Outputs(Path.of("video.mp4"), Path.of("audio.m4a"), Path.of("alarm.caf"), Path.of("thumb.jpg")));
         when(media.presignUpload(anyString(), anyString(), anyLong())).thenAnswer(call -> new PresignedUpload(
                 URI.create("https://s3.test/" + call.getArgument(0)), Map.of("Content-Type", call.getArgument(1)), Instant.now()));
@@ -196,6 +196,21 @@ class AdminPackControllerTests {
         assertThat(line).hasStatusOk();
         assertThat(this.<String>read(line, "$.caption")).isEqualTo("Up. Now.");
         assertThat(catalogVersion(packId)).isEqualTo(before + 2);
+    }
+
+    @Test
+    void anUploadCarriesItsEditsAsJson() throws Exception {
+        String packId = read(post("/v1/admin/packs", """
+                {"title": "Edits %s", "description": "Cropped", "isExplicit": false}""".formatted(word())), "$.id");
+
+        MvcTestResult upload = post("/v1/admin/packs/" + packId + "/clips", """
+                {"role": "START", "caption": "Go.", "contentType": "video/mp4", "sizeBytes": 1000,
+                 "edits": {"crop": {"x": 0.25, "y": 0, "width": 0.5, "height": 1}, "rotate": 90, "flip": true, "stillMs": 400, "gainDb": 3}}""");
+        MvcTestResult wrong = post("/v1/admin/packs/" + packId + "/clips", """
+                {"role": "NAG", "caption": "Go.", "contentType": "video/mp4", "sizeBytes": 1000, "edits": {"rotate": 45}}""");
+
+        assertThat(upload).hasStatusOk();
+        assertError(wrong, HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED");
     }
 
     @Test

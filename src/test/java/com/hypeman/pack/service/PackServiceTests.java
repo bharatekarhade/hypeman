@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.hypeman.TestcontainersConfiguration;
 import com.hypeman.common.ApplicationException;
+import com.hypeman.media.model.VideoEdits;
 import com.hypeman.media.service.ClipTranscoder;
 import com.hypeman.media.service.ClipTranscoder.Outputs;
 import com.hypeman.media.service.ClipTranscoder.Probe;
@@ -81,7 +82,7 @@ class PackServiceTests {
     @BeforeEach
     void fakeS3AndFfmpeg() {
         when(transcoder.probe(any())).thenReturn(new Probe(4_200, true, true));
-        when(transcoder.transcode(any(), any(), anyLong(), anyLong()))
+        when(transcoder.transcode(any(), any(), anyLong(), anyLong(), any()))
                 .thenReturn(new Outputs(Path.of("video.mp4"), Path.of("audio.m4a"), Path.of("alarm.caf"), Path.of("thumb.jpg")));
         when(media.presignUpload(anyString(), anyString(), anyLong())).thenAnswer(call -> new PresignedUpload(
                 URI.create("https://hypeman-media-test.s3.ap-northeast-1.amazonaws.com/" + call.getArgument(0)),
@@ -388,7 +389,7 @@ class PackServiceTests {
 
         assertThat(clip.getStatus()).isEqualTo(ClipStatus.READY);
         assertThat(clip.getDurationMs()).isEqualTo(15_000);
-        verify(transcoder).transcode(any(), any(), eq(30_000L), eq(15_000L));
+        verify(transcoder).transcode(any(), any(), eq(30_000L), eq(15_000L), any());
     }
 
     @Test
@@ -398,7 +399,7 @@ class PackServiceTests {
         Clip clip = processedClip(new ClipTrim(50_000, 65_000));
 
         assertThat(clip.getDurationMs()).isEqualTo(10_000);
-        verify(transcoder).transcode(any(), any(), eq(50_000L), eq(10_000L));
+        verify(transcoder).transcode(any(), any(), eq(50_000L), eq(10_000L), any());
     }
 
     @Test
@@ -424,7 +425,7 @@ class PackServiceTests {
     @Test
     void retryingATrimmedClipCutsTheSamePart() {
         when(transcoder.probe(any())).thenReturn(new Probe(60_000, true, true));
-        when(transcoder.transcode(any(), any(), anyLong(), anyLong()))
+        when(transcoder.transcode(any(), any(), anyLong(), anyLong(), any()))
                 .thenThrow(new RuntimeException("disk full"))
                 .thenReturn(new Outputs(Path.of("video.mp4"), Path.of("audio.m4a"), Path.of("alarm.caf"), Path.of("thumb.jpg")));
         Clip failed = processedClip(new ClipTrim(5_000, 12_000));
@@ -433,7 +434,53 @@ class PackServiceTests {
         Clip retried = completeAndWait(failed.getId());
 
         assertThat(retried.getStatus()).isEqualTo(ClipStatus.READY);
-        verify(transcoder, times(2)).transcode(any(), any(), eq(5_000L), eq(7_000L));
+        verify(transcoder, times(2)).transcode(any(), any(), eq(5_000L), eq(7_000L), any());
+    }
+
+    @Test
+    void anUploadsEditsReachProcessing() {
+        VideoEdits edits = new VideoEdits(new VideoEdits.Crop(0.2, 0, 0.6, 1), 90, false, 700, 2.0);
+
+        UUID clipId = service.requestClipUpload(draft().getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE, null, edits).clipId();
+        Clip clip = completeAndWait(clipId);
+
+        assertThat(clip.getEdits()).isEqualTo(edits);
+        verify(transcoder).transcode(any(), any(), eq(0L), eq(4_200L), eq(edits));
+    }
+
+    @Test
+    void noEditsAtAllAreStoredAsNone() {
+        UUID clipId = service.requestClipUpload(draft().getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE, null,
+                new VideoEdits(null, 0, false, null, 0.0)).clipId();
+
+        assertThat(clips.findById(clipId).orElseThrow().getEdits()).isNull();
+    }
+
+    @Test
+    void badEditsAreRefused() {
+        Pack pack = draft();
+
+        for (VideoEdits edits : new VideoEdits[] {
+                new VideoEdits(null, 45, null, null, null),
+                new VideoEdits(null, null, null, null, 9.0),
+                new VideoEdits(new VideoEdits.Crop(0.6, 0, 0.6, 1), null, null, null, null),
+                new VideoEdits(new VideoEdits.Crop(0, 0, 0.05, 1), null, null, null, null),
+                new VideoEdits(null, null, null, -1, null)}) {
+            assertFailsWith("VALIDATION_FAILED",
+                    () -> service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE, null, edits));
+        }
+    }
+
+    @Test
+    void aReplacementsEditsSwapInWithIt() {
+        Pack pack = publishedPack();
+        VideoEdits edits = new VideoEdits(null, 180, true, null, null);
+
+        UUID clipId = service.requestClipUpload(pack.getId(), ADMIN, ClipRole.REMINDER, "x", "video/mp4", SIZE, null, edits).clipId();
+        assertThat(clips.findById(clipId).orElseThrow().getEdits()).as("the live clip keeps its own until the swap").isNull();
+        service.completeClipUpload(clipId);
+
+        assertThat(waitUntilReplaced(clipId).getEdits()).isEqualTo(edits);
     }
 
     @Test
@@ -445,7 +492,7 @@ class PackServiceTests {
 
     @Test
     void aVideoFfmpegCannotConvertFailsWithItsReason() {
-        when(transcoder.transcode(any(), any(), anyLong(), anyLong())).thenThrow(new TranscodeException("We couldn't convert that video.", null));
+        when(transcoder.transcode(any(), any(), anyLong(), anyLong(), any())).thenThrow(new TranscodeException("We couldn't convert that video.", null));
 
         assertThat(processedClip().getFailureReason()).isEqualTo("We couldn't convert that video.");
     }
@@ -481,7 +528,7 @@ class PackServiceTests {
         String oldKey = clips.findById(clipId).orElseThrow().getSourceKey();
         service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "New.", "video/mp4", SIZE);
 
-        processor.process(clipId, oldKey, null);
+        processor.process(clipId, oldKey, null, null);
 
         Clip clip = clips.findById(clipId).orElseThrow();
         assertThat(clip.getStatus()).isEqualTo(ClipStatus.UPLOADING);

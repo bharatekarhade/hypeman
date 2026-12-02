@@ -1,6 +1,7 @@
 package com.hypeman.pack.controller;
 
 import com.hypeman.admin.service.AuditLog;
+import com.hypeman.media.model.VideoEdits;
 import com.hypeman.common.ApplicationException;
 import com.hypeman.pack.model.CatalogPack;
 import com.hypeman.pack.model.Clip;
@@ -78,7 +79,7 @@ class AdminPackController {
     @PostMapping("/packs/{packId}/clips")
     ClipUpload requestUpload(@PathVariable UUID packId, @Valid @RequestBody ClipUploadRequest body) {
         ClipUpload upload = packs.requestClipUpload(packId, null, body.role(), body.caption(), body.contentType(), body.sizeBytes(),
-                body.trim());
+                body.trim(), body.edits());
         audit.record("clip.upload", "pack:" + packId, body.role().name());
         return upload;
     }
@@ -138,9 +139,10 @@ class AdminPackController {
      * The service checks the caption, content type and trim, so its error messages match the creator flow's.
      *
      * @param trimStartMs with trimEndMs, the part of the video to keep; leave both out for all of it
+     * @param edits       crop, rotation, mirroring, the still and a volume boost; leave out for none
      */
     record ClipUploadRequest(@NotNull ClipRole role, String caption, String contentType, @Positive long sizeBytes,
-                             Integer trimStartMs, Integer trimEndMs) {
+                             Integer trimStartMs, Integer trimEndMs, VideoEdits edits) {
 
         ClipTrim trim() {
             if (trimStartMs == null && trimEndMs == null) {

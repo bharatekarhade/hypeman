@@ -86,7 +86,7 @@ class PurchaseTests {
     @BeforeEach
     void fakeS3AndFfmpeg() {
         when(transcoder.probe(any())).thenReturn(new Probe(4_200, true, true));
-        when(transcoder.transcode(any(), any(), anyLong(), anyLong()))
+        when(transcoder.transcode(any(), any(), anyLong(), anyLong(), any()))
                 .thenReturn(new Outputs(Path.of("video.mp4"), Path.of("audio.m4a"), Path.of("alarm.caf"), Path.of("thumb.jpg")));
         when(media.presignUpload(anyString(), anyString(), anyLong())).thenAnswer(call ->
                 new PresignedUpload(URI.create("https://s3.test/" + call.getArgument(0)), Map.of(), Instant.now()));
