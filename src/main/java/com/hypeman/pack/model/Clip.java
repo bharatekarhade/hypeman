@@ -35,6 +35,18 @@ public class Clip {
 
     private Integer trimEndMs;
 
+    /** A replacement video for a live pack's clip, processed while the current one stays live. */
+    private String pendingSourceKey;
+
+    private Integer pendingTrimStartMs;
+
+    private Integer pendingTrimEndMs;
+
+    @Enumerated(EnumType.STRING)
+    private ClipStatus pendingStatus;
+
+    private String pendingFailureReason;
+
     private String videoKey;
 
     private String audioKey;
@@ -164,5 +176,56 @@ public class Clip {
     public void markFailed(String reason) {
         this.status = ClipStatus.FAILED;
         this.failureReason = reason;
+    }
+
+    public String getPendingSourceKey() {
+        return pendingSourceKey;
+    }
+
+    /** The part of the replacement to keep, or null for all of it. */
+    public ClipTrim getPendingTrim() {
+        return pendingTrimStartMs == null ? null : new ClipTrim(pendingTrimStartMs, pendingTrimEndMs);
+    }
+
+    /** UPLOADING, PROCESSING or FAILED while a replacement is on its way; null when there's none. */
+    public ClipStatus getPendingStatus() {
+        return pendingStatus;
+    }
+
+    public String getPendingFailureReason() {
+        return pendingFailureReason;
+    }
+
+    /** A replacement for this live clip is on its way to sourceKey; the clip itself stays as it is until it's ready. */
+    public void replacementStarted(String sourceKey, ClipTrim trim) {
+        this.pendingSourceKey = sourceKey;
+        this.pendingTrimStartMs = trim == null ? null : trim.startMs();
+        this.pendingTrimEndMs = trim == null ? null : trim.endMs();
+        this.pendingStatus = ClipStatus.UPLOADING;
+        this.pendingFailureReason = null;
+    }
+
+    public void replacementProcessing() {
+        this.pendingStatus = ClipStatus.PROCESSING;
+        this.pendingFailureReason = null;
+    }
+
+    /** The replacement couldn't be used; the live clip is untouched. */
+    public void replacementFailed(String reason) {
+        this.pendingStatus = ClipStatus.FAILED;
+        this.pendingFailureReason = reason;
+    }
+
+    /** The replacement is processed: it becomes the clip, in one step. */
+    public void replacementReady(String videoKey, String audioKey, String alarmKey, String thumbKey, Integer durationMs) {
+        this.sourceKey = pendingSourceKey;
+        this.trimStartMs = pendingTrimStartMs;
+        this.trimEndMs = pendingTrimEndMs;
+        markReady(videoKey, audioKey, alarmKey, thumbKey, durationMs);
+        this.pendingSourceKey = null;
+        this.pendingTrimStartMs = null;
+        this.pendingTrimEndMs = null;
+        this.pendingStatus = null;
+        this.pendingFailureReason = null;
     }
 }

@@ -42,6 +42,9 @@ public class Pack {
 
     private Integer featuredRank;
 
+    /** Goes up with every change a phone that installed the pack should pick up. */
+    private int contentVersion = 1;
+
     @Column(insertable = false, updatable = false)
     private Instant createdAt;
 
@@ -66,6 +69,20 @@ public class Pack {
     public Pack sellAs(String productId) {
         this.productId = productId;
         this.isFree = false;
+        return this;
+    }
+
+    /** New details. The free/paid choice, App Store product and slug stay as they are: buyers paid for those. */
+    public Pack edit(String title, String description, boolean explicit) {
+        this.title = title;
+        this.description = description;
+        this.isExplicit = explicit;
+        return contentChanged();
+    }
+
+    /** Something phones should download again changed: details, a line or a clip. */
+    public Pack contentChanged() {
+        this.contentVersion++;
         return this;
     }
 
@@ -127,6 +144,10 @@ public class Pack {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public int getContentVersion() {
+        return contentVersion;
     }
 
     public Instant getUpdatedAt() {
