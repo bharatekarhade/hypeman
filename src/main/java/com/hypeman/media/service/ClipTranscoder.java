@@ -1,5 +1,6 @@
 package com.hypeman.media.service;
 
+import com.hypeman.media.model.VideoEdits;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -62,6 +63,11 @@ public class ClipTranscoder {
      *                 middle of short clips
      */
     public Outputs transcode(Path source, Path outputDir, long startMs, long lengthMs) {
+        return transcode(source, outputDir, startMs, lengthMs, null);
+    }
+
+    /** @param edits crop, rotation, mirroring, the still and a volume boost; null for none */
+    public Outputs transcode(Path source, Path outputDir, long startMs, long lengthMs, VideoEdits edits) {
         String failed = "We couldn't convert that video. Try exporting it again as an MP4.";
         Path video = outputDir.resolve("video.mp4");
         Path audio = outputDir.resolve("audio.m4a");
@@ -69,17 +75,58 @@ public class ClipTranscoder {
         Path thumb = outputDir.resolve("thumb.jpg");
         Path ffmpegLog = outputDir.resolve("ffmpeg.log");
         List<String> part = List.of("-ss", seconds(startMs), "-t", seconds(lengthMs));
-        run(ffmpeg(part, source, "-map", "0:v:0", "-map", "0:a:0", "-vf", "scale=-2:'min(1280,trunc(ih/2)*2)'",
+        String picture = pictureFilters(edits);
+        String sound = soundFilters(edits);
+        run(ffmpeg(part, source, "-map", "0:v:0", "-map", "0:a:0", "-vf", join(picture, "scale=-2:'min(1280,trunc(ih/2)*2)'"),
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-                "-af", LOUDNORM, "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
+                "-af", sound, "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
                 "-movflags", "+faststart", "-map_metadata", "-1", video.toString()), ffmpegLog, failed);
-        run(ffmpeg(part, source, "-map", "0:a:0", "-vn", "-af", LOUDNORM, "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
+        run(ffmpeg(part, source, "-map", "0:a:0", "-vn", "-af", sound, "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
                 "-map_metadata", "-1", audio.toString()), ffmpegLog, failed);
-        run(ffmpeg(part, source, "-map", "0:a:0", "-vn", "-af", LOUDNORM, "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le",
+        run(ffmpeg(part, source, "-map", "0:a:0", "-vn", "-af", sound, "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le",
                 "-map_metadata", "-1", alarm.toString()), ffmpegLog, failed);
-        List<String> thumbAt = List.of("-ss", seconds(startMs + Math.min(1_000, lengthMs / 2)));
-        run(ffmpeg(thumbAt, source, "-frames:v", "1", "-vf", "scale=-2:480", "-q:v", "4", thumb.toString()), ffmpegLog, failed);
+        long stillAt = edits != null && edits.stillMs() != null
+                ? Math.min(edits.stillMs(), Math.max(0, lengthMs - 100))
+                : Math.min(1_000, lengthMs / 2);
+        run(ffmpeg(List.of("-ss", seconds(startMs + stillAt)), source, "-frames:v", "1", "-vf", join(picture, "scale=-2:480"),
+                "-q:v", "4", thumb.toString()), ffmpegLog, failed);
         return new Outputs(video, audio, alarm, thumb);
+    }
+
+    /** Rotation, then mirroring, then the crop, which is in fractions of the picture as it looks after both. */
+    static String pictureFilters(VideoEdits edits) {
+        if (edits == null) {
+            return "";
+        }
+        List<String> filters = new ArrayList<>();
+        switch (edits.rotation()) {
+            case 90 -> filters.add("transpose=clock");
+            case 180 -> filters.add("hflip,vflip");
+            case 270 -> filters.add("transpose=cclock");
+            default -> { }
+        }
+        if (edits.flipped()) {
+            filters.add("hflip");
+        }
+        if (edits.crop() != null) {
+            VideoEdits.Crop crop = edits.crop();
+            // Even sizes, which H.264 needs.
+            filters.add(String.format(Locale.ROOT, "crop=trunc(iw*%.4f/2)*2:trunc(ih*%.4f/2)*2:trunc(iw*%.4f):trunc(ih*%.4f)",
+                    crop.width(), crop.height(), crop.x(), crop.y()));
+        }
+        return String.join(",", filters);
+    }
+
+    /** Every clip's loudness, then the boost on top, with a limiter so a boosted shout doesn't distort. */
+    static String soundFilters(VideoEdits edits) {
+        if (edits == null || edits.gain() <= 0) {
+            return LOUDNORM;
+        }
+        return LOUDNORM + String.format(Locale.ROOT, ",volume=%.1fdB,alimiter=limit=0.89", edits.gain());
+    }
+
+    private static String join(String first, String then) {
+        return first.isEmpty() ? then : first + "," + then;
     }
 
     /** Input options before -i, so ffmpeg seeks to the part instead of decoding everything before it. */

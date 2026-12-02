@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.hypeman.media.model.VideoEdits;
 import com.hypeman.media.service.ClipTranscoder.Outputs;
 import com.hypeman.media.service.ClipTranscoder.Probe;
 import com.hypeman.media.service.ClipTranscoder.TranscodeException;
@@ -88,6 +89,30 @@ class ClipTranscoderTests {
         assertThat(transcoder.probe(outputs.video()).durationMs()).isBetween(2_900L, 3_200L);
         assertThat(transcoder.probe(outputs.audio()).durationMs()).isBetween(2_900L, 3_200L);
         assertThat(transcoder.probe(outputs.alarm()).durationMs()).isBetween(2_900L, 3_200L);
+    }
+
+    @Test
+    void aSidewaysLandscapeVideoIsRotatedAndCroppedToVertical() throws Exception {
+        Path source = generate("landscape.mp4", "1280x720", true, 2);
+        // Turned upright it's 720 wide and 1280 tall; keep the middle half of its width.
+        VideoEdits edits = new VideoEdits(new VideoEdits.Crop(0.25, 0, 0.5, 1), 90, true, 500, 3.0);
+
+        Outputs outputs = transcoder.transcode(source, dir, 0, 2_000, edits);
+
+        JsonNode video = streams(outputs.video()).path("streams").get(0);
+        assertThat(video.path("width").asInt()).isEqualTo(360);
+        assertThat(video.path("height").asInt()).isEqualTo(1280);
+        assertThat(streams(outputs.thumb()).path("streams").get(0).path("height").asInt()).isEqualTo(480);
+        assertThat(streams(outputs.thumb()).path("streams").get(0).path("width").asInt()).isEqualTo(136);
+    }
+
+    @Test
+    void theFiltersFollowTheEdits() {
+        assertThat(ClipTranscoder.pictureFilters(null)).isEmpty();
+        assertThat(ClipTranscoder.pictureFilters(new VideoEdits(null, 270, false, null, null))).isEqualTo("transpose=cclock");
+        assertThat(ClipTranscoder.pictureFilters(new VideoEdits(null, 180, true, null, null))).isEqualTo("hflip,vflip,hflip");
+        assertThat(ClipTranscoder.soundFilters(new VideoEdits(null, null, null, null, 0.0))).doesNotContain("volume");
+        assertThat(ClipTranscoder.soundFilters(new VideoEdits(null, null, null, null, 4.5))).endsWith(",volume=4.5dB,alimiter=limit=0.89");
     }
 
     @Test
