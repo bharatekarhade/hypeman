@@ -50,6 +50,18 @@ final class Voices {
         use(voice.id)
     }
 
+    /// Downloads an edited pack again over the copy on the phone. The voice in use stays the same, and reminders are
+    /// rebuilt so they play the new sounds.
+    func update(_ pack: CatalogPack, media: [ClipMedia]) async throws {
+        try await library.install(pack, media: media)
+        refresh()
+    }
+
+    /// The packs on this phone that the store has a newer version of.
+    func outdated(_ catalog: [CatalogPack]) -> [CatalogPack] {
+        library.outdated(catalog)
+    }
+
     /// Reads the library again, after something else changed it (a new recording), and rebuilds the reminders.
     func refresh() {
         all = library.all

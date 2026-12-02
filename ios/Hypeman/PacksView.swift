@@ -121,9 +121,24 @@ struct PackStore: View {
             let packs = try await HypemanAPI.shared.catalog()
             phase = .loaded(packs)
             await store.loadProducts(for: packs)
+            await updateEdited(store.shelf(packs))
         } catch {
             log.error("Could not load the catalog: \(error)")
             phase = .failed("Couldn’t reach the store. Check your connection.")
+        }
+    }
+
+    /// Packs on this phone that were edited since they were downloaded come down again, quietly. A paid one needs
+    /// sign-in; a failure keeps the old copy, and the next visit tries again.
+    private func updateEdited(_ packs: [CatalogPack]) async {
+        for pack in voices.outdated(packs) where pack.isFree || account.isSignedIn {
+            do {
+                let media = try await store.media(for: pack, update: true)
+                try await voices.update(pack, media: media)
+                log.info("Updated \(pack.slug) to version \(pack.version)")
+            } catch {
+                log.error("Could not update \(pack.slug): \(error)")
+            }
         }
     }
 
