@@ -34,4 +34,11 @@ class WebPagesTests {
     void thePrivacyPolicyIsOnlyForReading() {
         assertThat(mvc.post().uri("/privacy").exchange()).hasStatus(HttpStatus.UNAUTHORIZED);
     }
+
+    @Test
+    void theIconLoadsWithoutSigningIn() throws Exception {
+        MvcTestResult result = mvc.get().uri("/apple-touch-icon.png").exchange();
+
+        assertThat(result).hasStatusOk().hasContentType("image/png");
+    }
 }

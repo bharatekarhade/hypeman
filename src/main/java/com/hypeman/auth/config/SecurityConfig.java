@@ -84,7 +84,7 @@ class SecurityConfig {
                         // The admin page itself; everything it does goes through /v1/admin/** and needs the admin token.
                         .requestMatchers(HttpMethod.GET, "/admin/**").permitAll()
                         // The privacy policy, which App Review needs reachable without signing in.
-                        .requestMatchers(HttpMethod.GET, "/privacy", "/privacy.html").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/privacy", "/privacy.html", "/apple-touch-icon.png").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults()).authenticationEntryPoint(unauthorized))
                 .exceptionHandling(errors -> errors
