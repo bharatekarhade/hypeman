@@ -1,6 +1,9 @@
 package com.hypeman.pack.model;
 
+import com.hypeman.media.model.VideoEdits;
+import com.hypeman.media.model.VideoEditsConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -8,7 +11,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.type.SqlTypes;
 
 /**
  * One pack's clip for one role. The uploader's original sits at sourceKey; processing fills in the video, audio, alarm
@@ -35,6 +40,10 @@ public class Clip {
 
     private Integer trimEndMs;
 
+    @Convert(converter = VideoEditsConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
+    private VideoEdits edits;
+
     /** A replacement video for a live pack's clip, processed while the current one stays live. */
     private String pendingSourceKey;
 
@@ -46,6 +55,10 @@ public class Clip {
     private ClipStatus pendingStatus;
 
     private String pendingFailureReason;
+
+    @Convert(converter = VideoEditsConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
+    private VideoEdits pendingEdits;
 
     private String videoKey;
 
@@ -146,7 +159,13 @@ public class Clip {
 
     /** @param trim the part of the new original to keep, or null for all of it */
     public void uploadStarted(String sourceKey, ClipTrim trim) {
+        uploadStarted(sourceKey, trim, null);
+    }
+
+    /** @param edits what the video gets when it's processed besides the trim, or null for nothing */
+    public void uploadStarted(String sourceKey, ClipTrim trim, VideoEdits edits) {
         this.sourceKey = sourceKey;
+        this.edits = edits == null || edits.isEmpty() ? null : edits;
         this.trimStartMs = trim == null ? null : trim.startMs();
         this.trimEndMs = trim == null ? null : trim.endMs();
         this.videoKey = null;
@@ -198,7 +217,12 @@ public class Clip {
 
     /** A replacement for this live clip is on its way to sourceKey; the clip itself stays as it is until it's ready. */
     public void replacementStarted(String sourceKey, ClipTrim trim) {
+        replacementStarted(sourceKey, trim, null);
+    }
+
+    public void replacementStarted(String sourceKey, ClipTrim trim, VideoEdits edits) {
         this.pendingSourceKey = sourceKey;
+        this.pendingEdits = edits == null || edits.isEmpty() ? null : edits;
         this.pendingTrimStartMs = trim == null ? null : trim.startMs();
         this.pendingTrimEndMs = trim == null ? null : trim.endMs();
         this.pendingStatus = ClipStatus.UPLOADING;
@@ -221,11 +245,22 @@ public class Clip {
         this.sourceKey = pendingSourceKey;
         this.trimStartMs = pendingTrimStartMs;
         this.trimEndMs = pendingTrimEndMs;
+        this.edits = pendingEdits;
         markReady(videoKey, audioKey, alarmKey, thumbKey, durationMs);
         this.pendingSourceKey = null;
         this.pendingTrimStartMs = null;
         this.pendingTrimEndMs = null;
         this.pendingStatus = null;
         this.pendingFailureReason = null;
+        this.pendingEdits = null;
+    }
+
+    /** What the video gets when it's processed besides the trim, or null. */
+    public VideoEdits getEdits() {
+        return edits;
+    }
+
+    public VideoEdits getPendingEdits() {
+        return pendingEdits;
     }
 }

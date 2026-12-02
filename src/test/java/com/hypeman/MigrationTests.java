@@ -10,6 +10,7 @@ import com.hypeman.auth.repository.RefreshTokenRepository;
 import com.hypeman.goal.model.Goal;
 import com.hypeman.goal.model.GoalChange;
 import com.hypeman.goal.repository.GoalRepository;
+import com.hypeman.media.model.VideoEdits;
 import com.hypeman.pack.model.Clip;
 import com.hypeman.pack.model.ClipRole;
 import com.hypeman.pack.model.ClipStatus;
@@ -35,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -46,6 +48,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest
 @ActiveProfiles("local")
 class MigrationTests {
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Autowired
     UserRepository users;
@@ -149,6 +154,19 @@ class MigrationTests {
                 .uploadStarted("packs/a/start/source.mp4", new ClipTrim(12_000, 24_500)));
 
         assertThat(clips.findById(clip).orElseThrow().getTrim()).isEqualTo(new ClipTrim(12_000, 24_500));
+    }
+
+    @Test
+    void aClipKeepsItsEditsAsJson() {
+        UUID clip = clips.save(new Clip(savePack(), ClipRole.START, "Go.")).getId();
+        VideoEdits edits = new VideoEdits(new VideoEdits.Crop(0.25, 0, 0.5, 1), 90, true, 1_500, 3.0);
+
+        transaction.executeWithoutResult(status -> clips.findById(clip).orElseThrow()
+                .uploadStarted("packs/a/start/source.mp4", null, edits));
+
+        assertThat(clips.findById(clip).orElseThrow().getEdits()).isEqualTo(edits);
+        Integer rotate = jdbc.queryForObject("SELECT (edits ->> 'rotate')::int FROM clips WHERE id = ?", Integer.class, clip);
+        assertThat(rotate).as("stored as real JSON").isEqualTo(90);
     }
 
     @Test
