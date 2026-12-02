@@ -37,6 +37,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -185,6 +186,19 @@ class PackControllerTests {
         media(pack.getId());
 
         assertThat(downloads.countByPackId(pack.getId())).isEqualTo(2);
+    }
+
+    @Test
+    void anUpdateOfAnEditedPackIsNotCounted() throws Exception {
+        Pack pack = publishedPack();
+
+        MvcTestResult result = mvc.post().uri("/v1/packs/{id}/media", pack.getId())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"update": true}""").exchange();
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<String>>read(result, "$.clips[*].videoUrl")).hasSize(4);
+        assertThat(downloads.findAll()).noneMatch(download -> download.getPackId().equals(pack.getId()));
     }
 
     @Test

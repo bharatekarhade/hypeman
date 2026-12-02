@@ -45,11 +45,16 @@ class PackController {
     MediaResponse media(@PathVariable UUID packId, @AuthenticationPrincipal Jwt token,
                         @RequestBody(required = false) MediaRequest body) {
         UUID userId = token == null ? null : TokenService.userId(token);
-        return new MediaResponse(packs.media(packId, userId, body == null ? null : body.signedTransaction()));
+        return new MediaResponse(packs.media(packId, userId, body == null ? null : body.signedTransaction(),
+                body == null || !Boolean.TRUE.equals(body.update())));
     }
 
-    /** @param signedTransaction StoreKit's jwsRepresentation of the pack's purchase, if the server may not have it yet */
-    record MediaRequest(String signedTransaction) {
+    /**
+     * @param signedTransaction StoreKit's jwsRepresentation of the pack's purchase, if the server may not have it yet
+     * @param update            true when the app is refreshing a pack it already has after the pack changed: not counted
+     *                          as a download. Optional
+     */
+    record MediaRequest(String signedTransaction, Boolean update) {
     }
 
     record MediaResponse(List<ClipMedia> clips) {

@@ -294,6 +294,12 @@ public class PackService {
      */
     @Transactional
     public List<ClipMedia> media(UUID packId, UUID userId, String signedTransaction) {
+        return media(packId, userId, signedTransaction, true);
+    }
+
+    /** @param countDownload false for a phone refreshing a pack it already has, after the pack was edited */
+    @Transactional
+    public List<ClipMedia> media(UUID packId, UUID userId, String signedTransaction, boolean countDownload) {
         Pack pack = packRepository.findById(packId)
                 .filter(found -> found.getStatus() == PackStatus.PUBLISHED || found.getStatus() == PackStatus.REMOVED)
                 .orElseThrow(() -> new ApplicationException("PACK_NOT_FOUND", "That pack doesn't exist."));
@@ -311,7 +317,9 @@ public class PackService {
         if (!pack.isFree() && !bought) {
             throw new ApplicationException("PACK_NOT_PURCHASED", "Buy this pack to download it.");
         }
-        downloadRepository.save(new PackDownload(Ids.uuidV7(clock), packId, userId));
+        if (countDownload) {
+            downloadRepository.save(new PackDownload(Ids.uuidV7(clock), packId, userId));
+        }
         return clipRepository.findByPackIdOrderByRole(packId).stream()
                 .sorted(Comparator.comparing(Clip::getRole))
                 .map(clip -> new ClipMedia(clip.getRole(), clip.getCaption(), mediaStorage.presignDownload(clip.getVideoKey()),
