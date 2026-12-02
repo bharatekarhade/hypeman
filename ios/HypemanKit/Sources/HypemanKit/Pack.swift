@@ -12,6 +12,11 @@ public struct CatalogPack: Codable, Identifiable, Hashable, Sendable {
     public let clips: [CatalogClip]
     /// The App Store product a paid pack is sold as; nil for a free pack.
     public var productId: String? = nil
+    /// Goes up whenever the pack's details, lines or clips change, so a phone that has it knows to download it again.
+    public var contentVersion: Int? = nil
+
+    /// The content version, 1 for a server that doesn't send one.
+    public var version: Int { contentVersion ?? 1 }
 }
 
 public struct CatalogClip: Codable, Hashable, Sendable {

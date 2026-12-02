@@ -59,6 +59,25 @@ struct MotivatorLibraryTests {
         #expect(library.resolve(.start, goalMotivatorID: voice.id).url != nil)
     }
 
+    @Test func anEditedPackIsOutdatedUntilItsDownloadedAgain() async throws {
+        var pack = catalogPack()
+        _ = try await library.install(pack, media: media(for: pack), session: session)
+        #expect(library.outdated([pack]).isEmpty)
+
+        pack.contentVersion = 2
+        #expect(library.outdated([pack]).map(\.id) == [pack.id])
+        #expect(library.outdated([catalogPack()]).isEmpty, "a pack that isn't installed isn't outdated")
+
+        let updated = try await library.install(pack, media: media(for: pack), session: session)
+
+        #expect(library.outdated([pack]).isEmpty)
+        #expect(updated.contentVersion == 2)
+        #expect(library.defaultID == Motivator.builtInID, "an update doesn't change the voice in use")
+        let sounds = try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "Library/Sounds").path(percentEncoded: false))
+        let id = pack.id.uuidString.lowercased()
+        #expect(Set(sounds) == ["hypeman-\(id)-v2-reminder.caf", "hypeman-\(id)-v2-nag.caf"], "new names, and the old sounds gone")
+    }
+
     @Test func aPacksAlarmsBecomeNotificationSounds() async throws {
         let pack = catalogPack()
         let voice = try await library.install(pack, media: media(for: pack), session: session)

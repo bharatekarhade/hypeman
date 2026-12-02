@@ -15,6 +15,9 @@ public struct Motivator: Codable, Identifiable, Equatable, Sendable {
     public let kind: Kind
     public let title: String
     public let clips: [Clip]
+    /// For a store pack, the version of it on this phone; nil for anything else, and for a pack installed before
+    /// versions existed (version 1).
+    public var contentVersion: Int? = nil
 
     public struct Clip: Codable, Equatable, Sendable {
         public let role: ClipRole
@@ -173,15 +176,30 @@ public final class MotivatorLibrary: Sendable {
             if Self.alarmRoles.contains(item.role), let alarmUrl = item.alarmUrl {
                 let file = staging.appending(path: "\(role).caf")
                 try await download(alarmUrl, to: file, session: session)
-                // A name per pack: iOS may cache a sound by name.
-                soundName = "\(Self.soundPrefix)\(pack.id.uuidString.lowercased())-\(role).caf"
+                // A name per pack, and per version once it's been edited: iOS may cache a sound by name.
+                let version = pack.version > 1 ? "-v\(pack.version)" : ""
+                soundName = "\(Self.soundPrefix)\(pack.id.uuidString.lowercased())\(version)-\(role).caf"
                 sounds.append((file, soundName!))
             }
             clips.append(Motivator.Clip(role: item.role, caption: item.caption, fileName: fileName, soundName: soundName))
         }
-        let motivator = Motivator(id: id, kind: .pack, title: pack.title, clips: clips)
+        let motivator = Motivator(id: id, kind: .pack, title: pack.title, clips: clips, contentVersion: pack.contentVersion)
+        let replaced = load(id)
         try commit(motivator, staging: staging, sounds: sounds)
+        // An update renames its sounds; the old version's go.
+        let kept = Set(clips.compactMap(\.soundName))
+        for name in replaced?.clips.compactMap(\.soundName) ?? [] where !kept.contains(name) {
+            try? FileManager.default.removeItem(at: soundsFolder.appending(path: name))
+        }
         return motivator
+    }
+
+    /// The installed store packs the catalog has a newer version of.
+    public func outdated(_ catalog: [CatalogPack]) -> [CatalogPack] {
+        catalog.filter { pack in
+            guard let installed = load(Self.packID(pack.id)) else { return false }
+            return (installed.contentVersion ?? 1) < pack.version
+        }
     }
 
     /// The user's own recording (MV-05): any of the four roles, each an audio file this takes over.
