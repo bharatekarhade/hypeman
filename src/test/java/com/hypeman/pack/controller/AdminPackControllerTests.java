@@ -180,6 +180,39 @@ class AdminPackControllerTests {
     }
 
     @Test
+    void theAdminEditsALivePackAndTheStoreShowsTheNewVersion() throws Exception {
+        String packId = publishedPackId();
+        int before = catalogVersion(packId);
+
+        MvcTestResult edited = patch("/v1/admin/packs/" + packId, """
+                {"title": "Renamed %s", "description": "Even louder", "isExplicit": true}""".formatted(word()));
+        String clipId = this.<List<String>>read(edited, "$.clips[?(@.role == 'NAG')].id").getFirst();
+        MvcTestResult line = patch("/v1/admin/clips/" + clipId, """
+                {"caption": "Up. Now."}""");
+
+        assertThat(edited).hasStatusOk();
+        assertThat(this.<Boolean>read(edited, "$.isExplicit")).isTrue();
+        assertThat(this.<String>read(edited, "$.status")).isEqualTo("PUBLISHED");
+        assertThat(line).hasStatusOk();
+        assertThat(this.<String>read(line, "$.caption")).isEqualTo("Up. Now.");
+        assertThat(catalogVersion(packId)).isEqualTo(before + 2);
+    }
+
+    @Test
+    void badEditsAreValidationErrors() throws Exception {
+        String packId = publishedPackId();
+
+        assertError(patch("/v1/admin/packs/" + packId, """
+                {"title": " ", "description": "Fine", "isExplicit": false}"""), HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED");
+        assertError(patch("/v1/admin/packs/" + packId, """
+                {"title": "No description"}"""), HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED");
+        assertError(patch("/v1/admin/clips/" + UUID.randomUUID(), """
+                {"caption": "Nobody's"}"""), HttpStatus.NOT_FOUND, "CLIP_NOT_FOUND");
+        assertError(mvc.patch().uri("/v1/admin/packs/{id}", packId).contentType(MediaType.APPLICATION_JSON)
+                .content("{}").exchange(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+    }
+
+    @Test
     void everyAdminEndpointNeedsTheAdminToken() throws Exception {
         assertError(mvc.get().uri("/v1/admin/packs").exchange(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
         assertError(mvc.get().uri("/v1/admin/packs").header(HttpHeaders.AUTHORIZATION, "Bearer " + admin.token() + "x").exchange(),
@@ -217,6 +250,15 @@ class AdminPackControllerTests {
                 statuses -> statuses.equals(List.of("READY", "READY", "READY", "READY")));
         assertThat(post("/v1/admin/packs/" + packId + "/publish", null)).hasStatusOk();
         return packId;
+    }
+
+    /** The pack's contentVersion as the public store lists it. */
+    private int catalogVersion(String packId) throws Exception {
+        return this.<List<Integer>>read(mvc.get().uri("/v1/packs").exchange(), "$[?(@.id == '" + packId + "')].contentVersion").getFirst();
+    }
+
+    private MvcTestResult patch(String uri, String json) {
+        return mvc.patch().uri(uri).header(HttpHeaders.AUTHORIZATION, bearer()).contentType(MediaType.APPLICATION_JSON).content(json).exchange();
     }
 
     private MvcTestResult post(String uri, String json) {

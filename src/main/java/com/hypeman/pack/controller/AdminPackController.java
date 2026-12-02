@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -90,6 +91,22 @@ class AdminPackController {
         return AdminClipView.of(clip);
     }
 
+    /** New details for a draft or live pack; phones that installed a live one pick them up. */
+    @PatchMapping("/packs/{packId}")
+    AdminPackView editPack(@PathVariable UUID packId, @Valid @RequestBody EditPackRequest body) {
+        packs.editPack(packId, body.title(), body.description(), body.isExplicit());
+        audit.record("pack.edit", "pack:" + packId, body.title());
+        return AdminPackView.of(packs.pack(packId));
+    }
+
+    /** A clip's spoken line. A new video goes through the upload steps instead. */
+    @PatchMapping("/clips/{clipId}")
+    AdminClipView editClip(@PathVariable UUID clipId, @Valid @RequestBody EditClipRequest body) {
+        Clip clip = packs.editCaption(clipId, body.caption());
+        audit.record("clip.edit", "clip:" + clipId, null);
+        return AdminClipView.of(clip);
+    }
+
     @PostMapping("/packs/{packId}/publish")
     AdminPackView publish(@PathVariable UUID packId) {
         packs.publish(packId);
@@ -108,6 +125,13 @@ class AdminPackController {
     /** @param productId the App Store product that sells it, set up in App Store Connect; leave it out for a free pack */
     record CreatePackRequest(@NotNull String title, @NotNull @Size(max = 500) String description, boolean isExplicit,
                              @Size(max = 100) String productId) {
+    }
+
+    record EditPackRequest(@NotNull String title, @NotNull @Size(max = 500) String description, boolean isExplicit) {
+    }
+
+    /** The service checks the caption. */
+    record EditClipRequest(String caption) {
     }
 
     /**
@@ -130,12 +154,13 @@ class AdminPackController {
     }
 
     record AdminPackView(UUID id, String slug, String title, String description, boolean isExplicit, boolean isFree,
-                         String productId, PackStatus status, List<AdminClipView> clips) {
+                         String productId, PackStatus status, int contentVersion, List<AdminClipView> clips) {
 
         static AdminPackView of(CatalogPack entry) {
             Pack pack = entry.pack();
             return new AdminPackView(pack.getId(), pack.getSlug(), pack.getTitle(), pack.getDescription(), pack.isExplicit(),
-                    pack.isFree(), pack.getProductId(), pack.getStatus(), entry.clips().stream().map(AdminClipView::of).toList());
+                    pack.isFree(), pack.getProductId(), pack.getStatus(), pack.getContentVersion(),
+                    entry.clips().stream().map(AdminClipView::of).toList());
         }
     }
 
@@ -151,10 +176,15 @@ class AdminPackController {
         }
     }
 
-    record AdminClipView(UUID id, ClipRole role, String caption, ClipStatus status, String failureReason) {
+    /**
+     * @param pendingStatus a live clip's replacement video on its way (UPLOADING, PROCESSING or FAILED), or null
+     */
+    record AdminClipView(UUID id, ClipRole role, String caption, ClipStatus status, String failureReason, ClipStatus pendingStatus,
+                         String pendingFailureReason) {
 
         static AdminClipView of(Clip clip) {
-            return new AdminClipView(clip.getId(), clip.getRole(), clip.getCaption(), clip.getStatus(), clip.getFailureReason());
+            return new AdminClipView(clip.getId(), clip.getRole(), clip.getCaption(), clip.getStatus(), clip.getFailureReason(),
+                    clip.getPendingStatus(), clip.getPendingFailureReason());
         }
     }
 }
