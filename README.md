@@ -52,7 +52,7 @@ Everything is under `/v1`. Errors come back as `{code, message, requestId}`.
 | `GET`, `POST /purchases` | signed in | What the user bought, with the details of any pulled packs among them; report a StoreKit purchase or restore |
 | `POST /app-store/notifications` | Apple | Refunds and revocations |
 | `GET /goals?since=`, `PUT /goals` | signed in | Goal sync: pull what changed since the last cursor, push up to 500 changes |
-| `/admin/**` | admin token | Making, publishing and pulling packs (`POST /admin/packs/{id}/remove`), download numbers (`GET /admin/packs/downloads`), bans and the audit log |
+| `/admin/**` | admin token | Making, publishing, editing and pulling packs (`PATCH /admin/packs/{id}`, `PATCH /admin/clips/{id}`, `POST /admin/packs/{id}/remove`), download numbers (`GET /admin/packs/downloads`), bans and the audit log. A live pack's new video waits beside the current one until it's processed, then swaps in; each change raises the pack's `contentVersion`, which the app uses to download it again |
 
 The admin page at `/admin/index.html` drives the pack endpoints from a browser: sign in with the admin token, create a
 pack, upload its four clips, publish it, pull it. Uploads go straight to S3, so the media bucket needs a CORS rule that
