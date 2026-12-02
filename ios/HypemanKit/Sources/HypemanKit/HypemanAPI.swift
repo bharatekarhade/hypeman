@@ -28,9 +28,14 @@ public struct HypemanAPI: Sendable {
     /// Fresh signed links to a pack's videos. They expire within the hour, so download straight away. A free pack needs
     /// no sign-in (pass no token); a paid one needs sign-in and the user's purchase, which the pack's StoreKit
     /// transaction (its jwsRepresentation) proves before the server has recorded it.
-    public func media(for packID: UUID, accessToken: String?, signedTransaction: String? = nil) async throws -> [ClipMedia] {
+    ///
+    /// - Parameter update: true when refreshing a pack the phone already has, after it was edited; the server doesn't
+    ///   count that as a download.
+    public func media(for packID: UUID, accessToken: String?, signedTransaction: String? = nil,
+                      update: Bool = false) async throws -> [ClipMedia] {
+        let body = signedTransaction != nil || update ? MediaBody(signedTransaction: signedTransaction, update: update ? true : nil) : nil
         let response: MediaResponse = try await send("POST", "v1/packs/\(packID.uuidString.lowercased())/media",
-                                                     body: signedTransaction.map { ["signedTransaction": $0] }, token: accessToken)
+                                                     body: body, token: accessToken)
         return response.clips
     }
 
@@ -161,6 +166,11 @@ public struct HypemanAPI: Sendable {
 
     private struct MediaResponse: Decodable {
         let clips: [ClipMedia]
+    }
+
+    private struct MediaBody: Encodable {
+        let signedTransaction: String?
+        let update: Bool?
     }
 
     private struct PreviewResponse: Decodable {

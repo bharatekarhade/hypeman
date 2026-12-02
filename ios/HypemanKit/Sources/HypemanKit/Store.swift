@@ -80,16 +80,16 @@ public final class Store {
     /// Signed links to a pack's videos, for the signed-in user. A paid pack also sends StoreKit's transaction when this
     /// phone has one, in case the server hasn't recorded the purchase yet.
     /// Links to a pack's clips. A free pack downloads signed out too; signed in, the download still counts as the user's.
-    public func media(for pack: CatalogPack) async throws -> [ClipMedia] {
+    public func media(for pack: CatalogPack, update: Bool = false) async throws -> [ClipMedia] {
         if pack.isFree && !account.isSignedIn {
-            return try await api.media(for: pack.id, accessToken: nil)
+            return try await api.media(for: pack.id, accessToken: nil, update: update)
         }
         var signedTransaction: String?
         if !pack.isFree, let productID = pack.productId {
             signedTransaction = await Self.current(productID)?.jwsRepresentation
         }
         return try await account.authorized { [api] token in
-            try await api.media(for: pack.id, accessToken: token, signedTransaction: signedTransaction)
+            try await api.media(for: pack.id, accessToken: token, signedTransaction: signedTransaction, update: update)
         }
     }
 
