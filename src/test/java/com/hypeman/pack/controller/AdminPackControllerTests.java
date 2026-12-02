@@ -102,6 +102,9 @@ class AdminPackControllerTests {
 
         assertThat(published).hasStatusOk();
         assertThat(this.<String>read(published, "$.status")).isEqualTo("PUBLISHED");
+        assertThat(this.<List<String>>read(published, "$.clips[*].videoUrl"))
+                .as("the maker can watch each processed clip").hasSize(4).allMatch(url -> url.contains("/video-") && url.endsWith("?signed"));
+        assertThat(this.<List<String>>read(published, "$.clips[*].thumbUrl")).hasSize(4).allMatch(url -> url.contains("/thumb-"));
         assertThat(this.<List<String>>read(published, "$.clips[*].role")).containsExactly("START", "REMINDER", "NAG", "CONGRATS");
         MvcTestResult catalog = mvc.get().uri("/v1/packs").exchange();
         assertThat(this.<List<String>>read(catalog, "$[?(@.id == '" + packId + "')].title")).containsExactly(title);
@@ -121,6 +124,7 @@ class AdminPackControllerTests {
         assertThat(this.<String>read(one, "$.status")).isEqualTo("DRAFT");
         assertThat(this.<List<String>>read(one, "$.clips[*].role")).containsExactly("NAG");
         assertThat(this.<List<String>>read(one, "$.clips[*].status")).containsExactly("UPLOADING");
+        assertThat(this.<List<Object>>read(one, "$.clips[*].videoUrl")).as("nothing to watch before it's processed").containsOnlyNulls();
         assertThat(this.<List<String>>read(all, "$[*].id")).contains(packId);
         assertThat(one.getResponse().getContentAsString()).doesNotContain("Key");
     }

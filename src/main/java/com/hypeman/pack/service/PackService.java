@@ -22,6 +22,7 @@ import com.hypeman.pack.repository.ClipRepository;
 import com.hypeman.pack.repository.PackDownloadRepository;
 import com.hypeman.pack.repository.PackRepository;
 import com.hypeman.purchase.service.PurchaseService;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -232,6 +233,21 @@ public class PackService {
             throw new ApplicationException("PACK_NOT_EDITABLE", "A pulled pack can't be changed.");
         }
         return pack;
+    }
+
+    /**
+     * Short-lived links to watch a processed clip, for whoever made the pack: its still and its video as people get
+     * them. Null while it has none yet.
+     */
+    public ClipLinks links(Clip clip) {
+        if (clip.getStatus() != ClipStatus.READY || clip.getVideoKey() == null) {
+            return new ClipLinks(null, null);
+        }
+        return new ClipLinks(clip.getThumbKey() != null ? mediaStorage.presignDownload(clip.getThumbKey()) : null,
+                mediaStorage.presignDownload(clip.getVideoKey()));
+    }
+
+    public record ClipLinks(URI thumbUrl, URI videoUrl) {
     }
 
     /** A draft goes live once all four clips are ready. IN_REVIEW is allowed too, for creator packs once review exists. */

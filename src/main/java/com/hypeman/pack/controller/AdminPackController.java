@@ -13,6 +13,7 @@ import com.hypeman.pack.model.Pack;
 import com.hypeman.pack.model.PackDownloadStats;
 import com.hypeman.pack.model.PackStatus;
 import com.hypeman.pack.service.PackService;
+import com.hypeman.pack.service.PackService.ClipLinks;
 import com.hypeman.pack.service.PackService.PackDownloads;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -22,6 +23,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -51,7 +53,8 @@ class AdminPackController {
 
     @GetMapping("/packs")
     List<AdminPackView> list() {
-        return packs.allPacks().stream().map(AdminPackView::of).toList();
+        // The list shows no clips, so it signs no links.
+        return packs.allPacks().stream().map(entry -> AdminPackView.of(entry, clip -> new ClipLinks(null, null))).toList();
     }
 
     /** Downloads of every pack, newest pack first. With {@code since}, only downloads from then on count. */
@@ -62,14 +65,14 @@ class AdminPackController {
 
     @GetMapping("/packs/{packId}")
     AdminPackView get(@PathVariable UUID packId) {
-        return AdminPackView.of(packs.pack(packId));
+        return AdminPackView.of(packs.pack(packId), packs::links);
     }
 
     @PostMapping("/packs")
     ResponseEntity<AdminPackView> create(@Valid @RequestBody CreatePackRequest body) {
         Pack pack = packs.createDefaultPack(body.title(), body.description(), body.isExplicit(), body.productId());
         audit.record("pack.create", "pack:" + pack.getId(), body.title());
-        return ResponseEntity.created(URI.create("/v1/admin/packs/" + pack.getId())).body(AdminPackView.of(new CatalogPack(pack, List.of())));
+        return ResponseEntity.created(URI.create("/v1/admin/packs/" + pack.getId())).body(AdminPackView.of(new CatalogPack(pack, List.of()), packs::links));
     }
 
     /**
@@ -89,7 +92,7 @@ class AdminPackController {
     AdminClipView completeUpload(@PathVariable UUID clipId) {
         Clip clip = packs.completeClipUpload(clipId);
         audit.record("clip.complete", "clip:" + clipId, null);
-        return AdminClipView.of(clip);
+        return AdminClipView.of(clip, packs.links(clip));
     }
 
     /** New details for a draft or live pack; phones that installed a live one pick them up. */
@@ -97,7 +100,7 @@ class AdminPackController {
     AdminPackView editPack(@PathVariable UUID packId, @Valid @RequestBody EditPackRequest body) {
         packs.editPack(packId, body.title(), body.description(), body.isExplicit());
         audit.record("pack.edit", "pack:" + packId, body.title());
-        return AdminPackView.of(packs.pack(packId));
+        return AdminPackView.of(packs.pack(packId), packs::links);
     }
 
     /** A clip's spoken line. A new video goes through the upload steps instead. */
@@ -105,14 +108,14 @@ class AdminPackController {
     AdminClipView editClip(@PathVariable UUID clipId, @Valid @RequestBody EditClipRequest body) {
         Clip clip = packs.editCaption(clipId, body.caption());
         audit.record("clip.edit", "clip:" + clipId, null);
-        return AdminClipView.of(clip);
+        return AdminClipView.of(clip, packs.links(clip));
     }
 
     @PostMapping("/packs/{packId}/publish")
     AdminPackView publish(@PathVariable UUID packId) {
         packs.publish(packId);
         audit.record("pack.publish", "pack:" + packId, null);
-        return AdminPackView.of(packs.pack(packId));
+        return AdminPackView.of(packs.pack(packId), packs::links);
     }
 
     /** Takes a live pack out of the store; people who bought it can still download it. */
@@ -120,7 +123,7 @@ class AdminPackController {
     AdminPackView remove(@PathVariable UUID packId) {
         packs.remove(packId);
         audit.record("pack.remove", "pack:" + packId, null);
-        return AdminPackView.of(packs.pack(packId));
+        return AdminPackView.of(packs.pack(packId), packs::links);
     }
 
     /** @param productId the App Store product that sells it, set up in App Store Connect; leave it out for a free pack */
@@ -158,11 +161,11 @@ class AdminPackController {
     record AdminPackView(UUID id, String slug, String title, String description, boolean isExplicit, boolean isFree,
                          String productId, PackStatus status, int contentVersion, List<AdminClipView> clips) {
 
-        static AdminPackView of(CatalogPack entry) {
+        static AdminPackView of(CatalogPack entry, Function<Clip, ClipLinks> links) {
             Pack pack = entry.pack();
             return new AdminPackView(pack.getId(), pack.getSlug(), pack.getTitle(), pack.getDescription(), pack.isExplicit(),
                     pack.isFree(), pack.getProductId(), pack.getStatus(), pack.getContentVersion(),
-                    entry.clips().stream().map(AdminClipView::of).toList());
+                    entry.clips().stream().map(clip -> AdminClipView.of(clip, links.apply(clip))).toList());
         }
     }
 
@@ -180,13 +183,14 @@ class AdminPackController {
 
     /**
      * @param pendingStatus a live clip's replacement video on its way (UPLOADING, PROCESSING or FAILED), or null
+     * @param thumbUrl      with videoUrl, short-lived links to watch the processed clip; null until it's READY
      */
     record AdminClipView(UUID id, ClipRole role, String caption, ClipStatus status, String failureReason, ClipStatus pendingStatus,
-                         String pendingFailureReason) {
+                         String pendingFailureReason, URI thumbUrl, URI videoUrl, Integer durationMs) {
 
-        static AdminClipView of(Clip clip) {
+        static AdminClipView of(Clip clip, ClipLinks links) {
             return new AdminClipView(clip.getId(), clip.getRole(), clip.getCaption(), clip.getStatus(), clip.getFailureReason(),
-                    clip.getPendingStatus(), clip.getPendingFailureReason());
+                    clip.getPendingStatus(), clip.getPendingFailureReason(), links.thumbUrl(), links.videoUrl(), clip.getDurationMs());
         }
     }
 }
