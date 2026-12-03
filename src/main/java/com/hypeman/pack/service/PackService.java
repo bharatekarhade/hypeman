@@ -22,6 +22,7 @@ import com.hypeman.pack.model.PackStatus;
 import com.hypeman.pack.repository.ClipRepository;
 import com.hypeman.pack.repository.ClipUploadLogRepository;
 import com.hypeman.pack.repository.PackDownloadRepository;
+import com.hypeman.pack.repository.PackReportRepository;
 import com.hypeman.pack.repository.PackRepository;
 import com.hypeman.purchase.service.PurchaseService;
 import java.net.URI;
@@ -74,14 +75,16 @@ public class PackService {
     private final ClipRepository clipRepository;
     private final PackDownloadRepository downloadRepository;
     private final ClipUploadLogRepository uploadLog;
+    private final PackReportRepository reportRepository;
     private final MediaStorage mediaStorage;
     private final Clock clock;
     private final ApplicationEventPublisher events;
     private final PurchaseService purchases;
 
     public PackService(PackRepository packRepository, ClipRepository clipRepository, PackDownloadRepository downloadRepository,
-                       ClipUploadLogRepository uploadLog, MediaStorage mediaStorage, Clock clock, ApplicationEventPublisher events,
-                       PurchaseService purchases) {
+                       ClipUploadLogRepository uploadLog, PackReportRepository reportRepository, MediaStorage mediaStorage, Clock clock,
+                       ApplicationEventPublisher events, PurchaseService purchases) {
+        this.reportRepository = reportRepository;
         this.packRepository = packRepository;
         this.clipRepository = clipRepository;
         this.downloadRepository = downloadRepository;
@@ -446,7 +449,10 @@ public class PackService {
     @Transactional(readOnly = true)
     public List<CatalogPack> catalog(Section section, UUID viewer) {
         Set<UUID> blocked = viewer == null ? Set.of() : packRepository.blockedBy(viewer);
+        // Three open reports from different signed-in people hide a community pack until they're handled.
+        Set<UUID> reported = reportRepository.reportedByAtLeast(ReportService.HIDE_AFTER);
         List<Pack> live = published().stream()
+                .filter(pack -> Pack.HYPEMAN.equals(pack.getOwnerUserId()) || !reported.contains(pack.getId()))
                 .filter(pack -> section == null || (section == Section.FEATURED) == Pack.HYPEMAN.equals(pack.getOwnerUserId()))
                 .filter(pack -> !blocked.contains(pack.getOwnerUserId()))
                 .sorted(Comparator.comparing((Pack pack) -> !Pack.HYPEMAN.equals(pack.getOwnerUserId()))

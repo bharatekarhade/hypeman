@@ -4,11 +4,14 @@ import com.hypeman.auth.service.TokenService;
 import com.hypeman.common.ApplicationException;
 import com.hypeman.pack.model.ClipMedia;
 import com.hypeman.pack.model.ClipPreview;
+import com.hypeman.pack.model.ReportReason;
 import com.hypeman.pack.service.PackService;
 import com.hypeman.pack.service.PackService.Section;
+import com.hypeman.pack.service.ReportService;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,9 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
 class PackController {
 
     private final PackService packs;
+    private final ReportService reports;
 
-    PackController(PackService packs) {
+    PackController(PackService packs, ReportService reports) {
         this.packs = packs;
+        this.reports = reports;
     }
 
     /**
@@ -49,6 +54,19 @@ class PackController {
         } catch (IllegalArgumentException e) {
             throw new ApplicationException("VALIDATION_FAILED", "The section is featured or community.");
         }
+    }
+
+    /**
+     * 202: reported. Works signed out; signed in, it's that person's report, and reporting the same pack again while
+     * the first is open changes nothing.
+     */
+    @PostMapping("/{packId}/report")
+    ResponseEntity<Void> report(@PathVariable UUID packId, @AuthenticationPrincipal Jwt token, @RequestBody ReportRequest body) {
+        reports.report(packId, token == null ? null : TokenService.userId(token), body.reason(), body.note());
+        return ResponseEntity.accepted().build();
+    }
+
+    record ReportRequest(ReportReason reason, String note) {
     }
 
     /** A pack in the store, before it's used or bought. Public, and not counted as a download. */
