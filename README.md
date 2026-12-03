@@ -46,7 +46,7 @@ Everything is under `/v1`. Errors come back as `{code, message, requestId}`.
 | `POST /auth/apple`, `/auth/google`, `/auth/refresh` | anyone | Sign in, and swap a refresh token for new tokens |
 | `POST /auth/logout` | signed in | Sign this device out |
 | `GET`, `PATCH`, `DELETE /me` | signed in | The account; deleting it deletes everything the server keeps for it |
-| `GET /packs` | anyone | The store's catalog |
+| `GET /packs` | anyone | The store's catalog: each pack's `ownerName` ("by …") and `featured` (Hypeman's own). `?section=featured` or `community` for one shelf. Signed in, packs from people the user blocked are left out |
 | `/me/packs/**`, `/me/clips/**` | signed in | A user's own packs (community packs, free): create a draft, upload its four clips (with trim and edits), change it while it's a draft or rejected, `POST /me/packs/{id}/submit` with `termsAccepted` (needs four ready clips and a display name, which is saved onto the pack as its "by …"), and `DELETE` (deletes it before it's live, pulls it after). Anyone else's pack is a 404 |
 | `GET /packs/{id}/preview` | anyone | A pack in the store before it's used or bought: each clip's still and line, and signed video links for START (every clip on a free pack). Not counted as a download |
 | `POST /packs/{id}/media` | anyone for a free pack, signed in for a paid one | Signed links to a pack's clips; a paid pack needs its purchase, and a pulled one still downloads for its buyers. Each call counts as a download |
