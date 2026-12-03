@@ -178,6 +178,17 @@ class MigrationTests {
     }
 
     @Test
+    void everyPackHasAnOwnerAndAdminPacksAreHypemans() {
+        Pack pack = packs.findById(savePack()).orElseThrow();
+
+        assertThat(pack.getOwnerUserId()).isEqualTo(Pack.HYPEMAN);
+        assertThat(pack.getOwnerName()).isEqualTo("Hypeman");
+        assertThat(users.findById(Pack.HYPEMAN)).as("Hypeman's account exists").isPresent();
+        assertThatThrownBy(() -> jdbc.update("UPDATE packs SET owner_user_id = NULL WHERE id = ?", pack.getId()))
+                .as("a pack can't lose its owner unless it's taken down").isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     void deletingAPackRemovesItsClips() {
         UUID pack = savePack();
         clips.save(new Clip(pack, ClipRole.START, "Get up. Do it. Now."));

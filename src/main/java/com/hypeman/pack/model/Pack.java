@@ -42,6 +42,12 @@ public class Pack {
 
     private Integer featuredRank;
 
+    /** The account that made the pack; never changes. Null only once it's taken down after the owner left. */
+    private UUID ownerUserId;
+
+    /** Shown as "by …": the owner's name as it was when the pack was submitted, reviewed with the pack. */
+    private String ownerName;
+
     /** Goes up with every change a phone that installed the pack should pick up. */
     private int contentVersion = 1;
 
@@ -54,9 +60,14 @@ public class Pack {
     protected Pack() {
     }
 
-    /** A free pack with no creator, as the admin makes for everyone. */
+    /** Hypeman's own account, which owns the packs made in the admin page (V12). */
+    public static final UUID HYPEMAN = UUID.fromString("00000000-0000-7000-8000-000000000001");
+
+    /** A free pack made in the admin page, owned by Hypeman. */
     public static Pack defaultPack(String slug, String title, String description, boolean explicit) {
         Pack pack = new Pack();
+        pack.ownerUserId = HYPEMAN;
+        pack.ownerName = "Hypeman";
         pack.slug = slug;
         pack.title = title;
         pack.description = description;
@@ -148,6 +159,14 @@ public class Pack {
 
     public int getContentVersion() {
         return contentVersion;
+    }
+
+    public UUID getOwnerUserId() {
+        return ownerUserId;
+    }
+
+    public String getOwnerName() {
+        return ownerName;
     }
 
     public Instant getUpdatedAt() {
