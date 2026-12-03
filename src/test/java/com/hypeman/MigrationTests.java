@@ -189,6 +189,30 @@ class MigrationTests {
     }
 
     @Test
+    void aSignedInPersonReportsAPackOnceWhileItsOpen() {
+        UUID pack = savePack();
+        UUID reporter = users.save(new User()).getId();
+        String report = "INSERT INTO pack_reports (id, pack_id, reporter_user_id, reason) VALUES (?, ?, ?, 'SPAM')";
+
+        jdbc.update(report, UUID.randomUUID(), pack, reporter);
+        jdbc.update(report, UUID.randomUUID(), pack, null);
+        jdbc.update(report, UUID.randomUUID(), pack, null);
+
+        assertThatThrownBy(() -> jdbc.update(report, UUID.randomUUID(), pack, reporter))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pack_reports WHERE pack_id = ?", Integer.class, pack))
+                .as("signed-out reports aren't limited by the index").isEqualTo(3);
+    }
+
+    @Test
+    void aNewAccountHasNoStrikes() {
+        UUID user = users.save(new User()).getId();
+
+        assertThat(jdbc.queryForObject("SELECT strikes FROM users WHERE id = ?", Integer.class, user)).isZero();
+        assertThat(jdbc.queryForObject("SELECT submit_banned_at FROM users WHERE id = ?", java.time.Instant.class, user)).isNull();
+    }
+
+    @Test
     void deletingAPackRemovesItsClips() {
         UUID pack = savePack();
         clips.save(new Clip(pack, ClipRole.START, "Get up. Do it. Now."));
