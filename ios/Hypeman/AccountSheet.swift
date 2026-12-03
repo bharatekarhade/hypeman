@@ -289,4 +289,6 @@ private final class AppleReauthorization: NSObject, ASAuthorizationControllerDel
 enum Legal {
     static let terms = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
     static let privacy = HypemanAPI.shared.baseURL.appending(path: "privacy")
+    /// What a community pack may and may not contain, which the maker accepts on submit. Served by the API too.
+    static let community = HypemanAPI.shared.baseURL.appending(path: "community")
 }
