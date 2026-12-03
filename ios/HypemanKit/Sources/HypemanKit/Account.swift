@@ -71,6 +71,15 @@ public final class Account {
         try await authorized { [api] token in try await api.me(accessToken: token) }
     }
 
+    /// Changes the name shown as "by …" on the user's packs, and keeps it in the session.
+    public func rename(_ displayName: String) async throws {
+        let user = try await authorized { [api] token in try await api.rename(displayName, accessToken: token) }
+        guard var session, session.user.id == user.id else { return }
+        session.user = user
+        self.session = session
+        store.save(session)
+    }
+
     /// Signed out once the server has accepted; by then it has deleted everything it kept for the account.
     public func deleteAccount(appleAuthorizationCode: String?) async throws {
         try await authorized { [api] token in

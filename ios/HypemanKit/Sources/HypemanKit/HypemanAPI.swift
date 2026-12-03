@@ -110,6 +110,80 @@ public struct HypemanAPI: Sendable {
         try await send("GET", "v1/me", token: accessToken)
     }
 
+    /// The name shown as "by …" on the user's packs, and in their account.
+    public func rename(_ displayName: String, accessToken: String) async throws -> User {
+        try await send("PATCH", "v1/me", body: ["displayName": displayName], token: accessToken)
+    }
+
+    // MARK: The user's own packs
+
+    public func myPacks(accessToken: String) async throws -> [MyPack] {
+        try await send("GET", "v1/me/packs", token: accessToken)
+    }
+
+    /// One pack, with short-lived links to its ready clips.
+    public func myPack(_ packID: UUID, accessToken: String) async throws -> MyPack {
+        try await send("GET", "v1/me/packs/\(Self.path(packID))", token: accessToken)
+    }
+
+    public func createPack(title: String, description: String, isExplicit: Bool, accessToken: String) async throws -> MyPack {
+        try await send("POST", "v1/me/packs", body: PackDetails(title: title, description: description, isExplicit: isExplicit),
+                       token: accessToken)
+    }
+
+    public func editPack(_ packID: UUID, title: String, description: String, isExplicit: Bool,
+                         accessToken: String) async throws -> MyPack {
+        try await send("PATCH", "v1/me/packs/\(Self.path(packID))",
+                       body: PackDetails(title: title, description: description, isExplicit: isExplicit), token: accessToken)
+    }
+
+    /// A draft, rejected or in-review pack is deleted; a live one leaves the store (people who have it keep it).
+    public func deletePack(_ packID: UUID, accessToken: String) async throws {
+        let _: Empty = try await send("DELETE", "v1/me/packs/\(Self.path(packID))", token: accessToken)
+    }
+
+    /// Step one of a clip: a signed link to PUT the file to.
+    public func requestClipUpload(_ packID: UUID, role: ClipRole, caption: String, contentType: String, sizeBytes: Int64,
+                                  trim: ClipTrim?, accessToken: String) async throws -> ClipUpload {
+        let body = UploadBody(role: role, caption: caption, contentType: contentType, sizeBytes: sizeBytes,
+                              trimStartMs: trim?.startMs, trimEndMs: trim?.endMs)
+        return try await send("POST", "v1/me/packs/\(Self.path(packID))/clips", body: body, token: accessToken)
+    }
+
+    /// Step two: the file itself, straight to storage. `progress` gets 0…1 as it goes.
+    public func put(_ file: URL, to upload: ClipUpload, progress: (@Sendable (Double) -> Void)? = nil) async throws {
+        var request = URLRequest(url: upload.uploadUrl)
+        request.httpMethod = "PUT"
+        for (name, value) in upload.headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        let delegate = progress.map(UploadProgress.init)
+        let (_, response) = try await session.upload(for: request, fromFile: file, delegate: delegate)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            throw APIError(code: "UPLOAD_FAILED", message: "The upload didn’t go through. Check your connection and try again.",
+                           requestId: nil)
+        }
+    }
+
+    /// Step three, once the PUT has finished: the server starts processing it.
+    public func completeClip(_ clipID: UUID, accessToken: String) async throws -> MyClip {
+        try await send("POST", "v1/me/clips/\(Self.path(clipID))/complete", token: accessToken)
+    }
+
+    public func editLine(_ clipID: UUID, caption: String, accessToken: String) async throws -> MyClip {
+        try await send("PATCH", "v1/me/clips/\(Self.path(clipID))", body: ["caption": caption], token: accessToken)
+    }
+
+    /// Into review. `termsAccepted`: the user ticked that the clips are theirs and they accept the community rules.
+    public func submit(_ packID: UUID, termsAccepted: Bool, accessToken: String) async throws -> MyPack {
+        try await send("POST", "v1/me/packs/\(Self.path(packID))/submit", body: ["termsAccepted": termsAccepted], token: accessToken)
+    }
+
+    private static func path(_ id: UUID) -> String {
+        id.uuidString.lowercased()
+    }
+
     /// An Apple account needs a fresh authorization code from Sign in with Apple, so the server can revoke the sign-in.
     public func deleteAccount(appleAuthorizationCode: String?, accessToken: String) async throws {
         let body = appleAuthorizationCode.map { ["appleAuthorizationCode": $0] }
@@ -193,6 +267,35 @@ public struct HypemanAPI: Sendable {
 
     private struct MediaResponse: Decodable {
         let clips: [ClipMedia]
+    }
+
+    private struct PackDetails: Encodable {
+        let title: String
+        let description: String
+        let isExplicit: Bool
+    }
+
+    private struct UploadBody: Encodable {
+        let role: ClipRole
+        let caption: String
+        let contentType: String
+        let sizeBytes: Int64
+        let trimStartMs: Int?
+        let trimEndMs: Int?
+    }
+
+    private final class UploadProgress: NSObject, URLSessionTaskDelegate, Sendable {
+        let report: @Sendable (Double) -> Void
+
+        init(_ report: @escaping @Sendable (Double) -> Void) {
+            self.report = report
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+                        totalBytesExpectedToSend: Int64) {
+            guard totalBytesExpectedToSend > 0 else { return }
+            report(Double(totalBytesSent) / Double(totalBytesExpectedToSend))
+        }
     }
 
     private struct ReportBody: Encodable {
