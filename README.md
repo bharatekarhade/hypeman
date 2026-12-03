@@ -68,6 +68,11 @@ untouched with those choices (`trimStartMs`, `trimEndMs` and `edits`), they're s
 and ffmpeg applies them when it processes the clip, so a retry gives the same result. A clip can also be sound only (M4A, MP3, WAV, CAF or AAC, say a voice memo): processing turns it into a 720×1280 video of the pack's cover, or of the Hazard still in `src/main/resources/media/hazard-still.png`. The admin page's editor takes videos only. Each processed clip can be
 watched on its card, as people will get it. The editor and the previews are meant for creators too.
 
+Once a day (4:00 Tokyo time) a cleanup looks for pack media nothing uses any more: originals and processed files that
+were replaced, files of deleted packs, and a taken-down pack's files 30 days after the takedown. Only files older than
+30 days count, so nothing mid-upload is touched. It **only logs** what it would delete until
+`HYPEMAN_MEDIA_CLEANUP_DELETE=true`. Listing the bucket needs `s3:ListBucket` on the AWS key, besides get, put and delete.
+
 The privacy policy is a static page at `/privacy` (`src/main/resources/static/privacy.html`), open to anyone. The app's
 privacy link is built from its API address, so the page goes live wherever the API does. Change the page whenever what
 the app or the server keeps changes.
