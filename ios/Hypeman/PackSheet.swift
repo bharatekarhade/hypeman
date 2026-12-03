@@ -9,12 +9,16 @@ struct PackSheet: View {
     let state: PackState
     let use: () -> Void
     let buy: () -> Void
+    /// Blocks the maker (asked here first); nil for Hypeman's own packs.
+    var block: (() -> Void)?
     @Binding var failure: String?
 
     @State private var preview: [PreviewClip] = []
     @State private var selected = ClipRole.start
     @State private var player = PreviewPlayer()
     @State private var status = PreviewStatus.loading
+    @State private var reporting = false
+    @State private var confirmBlock = false
 
     private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "PackSheet")
 
@@ -27,7 +31,28 @@ struct PackSheet: View {
                             .font(Theme.display(36))
                             .accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 12)
+                        if !pack.isFeatured {
+                            Menu {
+                                Button("Report pack", systemImage: "flag") { reporting = true }
+                                if block != nil {
+                                    Button("Block \(pack.ownerName ?? "them")", systemImage: "hand.raised", role: .destructive) {
+                                        confirmBlock = true
+                                    }
+                                }
+                            } label: {
+                                Label("More", systemImage: "ellipsis")
+                                    .labelStyle(.iconOnly)
+                                    .font(.system(size: 15, weight: .bold))
+                                    .frame(width: 44, height: 44)
+                                    .background(Theme.surface, in: .circle)
+                                    .foregroundStyle(Theme.ink)
+                            }
+                        }
                         CloseButton()
+                    }
+                    if !pack.isFeatured {
+                        Text("by \(pack.ownerName ?? "someone") · Community")
+                            .font(Theme.text(14, weight: .semibold, relativeTo: .subheadline))
                     }
                     Text(pack.description)
                         .font(Theme.text(15, relativeTo: .subheadline))
@@ -59,6 +84,12 @@ struct PackSheet: View {
         .foregroundStyle(Theme.ink)
         .presentationDragIndicator(.visible)
         .task { await load() }
+        .sheet(isPresented: $reporting) { ReportSheet(pack: pack) }
+        .confirmationDialog("Block \(pack.ownerName ?? "them")?", isPresented: $confirmBlock, titleVisibility: .visible) {
+            Button("Block", role: .destructive) { block?() }
+        } message: {
+            Text("None of their packs will show for you. You can unblock them in Me.")
+        }
         .onDisappear { player.stop() }
         .sensoryFeedback(.success, trigger: state) { old, new in old == .downloading && new == .using }
         .alert("Something went wrong", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {

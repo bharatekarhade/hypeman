@@ -40,6 +40,9 @@ struct PackStore: View {
     @State private var afterSignIn: StoreAction?
     /// The pack whose sheet is open, to look inside before using or buying it.
     @State private var opened: CatalogPack?
+    /// A community pack being reported, or its maker being blocked (asked first).
+    @State private var reporting: CatalogPack?
+    @State private var blocking: CatalogPack?
 
     private let log = Logger(subsystem: "dev.tinyme.hypeman", category: "PackStore")
 
@@ -70,17 +73,17 @@ struct PackStore: View {
                     .foregroundStyle(Theme.muted)
                     .frame(maxWidth: .infinity, minHeight: 120)
             case .loaded(let packs):
-                ForEach(store.shelf(packs)) { pack in
-                    PackCard(
-                        title: pack.title,
-                        description: pack.description,
-                        line: pack.clips.first { $0.role == .start }?.caption,
-                        isExplicit: pack.isExplicit,
-                        state: state(of: pack),
-                        use: { install(pack) },
-                        buy: { buy(pack) },
-                        open: { open(pack) }
-                    )
+                let shelf = store.shelf(packs)
+                let featured = shelf.filter(\.isFeatured)
+                let community = shelf.filter { !$0.isFeatured }
+                if !featured.isEmpty {
+                    SectionLabel("FEATURED")
+                    ForEach(featured) { pack in card(for: pack) }
+                }
+                if !community.isEmpty {
+                    SectionLabel("COMMUNITY")
+                        .padding(.top, 12)
+                    ForEach(community) { pack in card(for: pack) }
                 }
             }
             Button("Restore purchases", action: restore)
@@ -88,6 +91,8 @@ struct PackStore: View {
                 .foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .disabled(buying != nil)
+                // On its own view, so it doesn't clash with the store's other sheets.
+                .tabSheet(item: $reporting) { pack in ReportSheet(pack: pack) }
         }
         .task { await load() }
         .task(id: account.isSignedIn) { await store.refreshEntitlements() }
@@ -97,8 +102,15 @@ struct PackStore: View {
             }
         }
         .tabSheet(isPresented: $showSignIn, onDismiss: resumeAfterSignIn) { AccountSheet() }
+        .confirmationDialog("Block \(blocking?.ownerName ?? "them")?", isPresented: Binding(get: { blocking != nil }, set: { if !$0 { blocking = nil } }),
+                            titleVisibility: .visible, presenting: blocking) { pack in
+            Button("Block", role: .destructive) { block(pack) }
+        } message: { _ in
+            Text("None of their packs will show for you. You can unblock them in Me.")
+        }
         .tabSheet(item: $opened, onDismiss: packClosed) { pack in
-            PackSheet(pack: pack, state: state(of: pack), use: { install(pack) }, buy: { buy(pack) }, failure: $failure)
+            PackSheet(pack: pack, state: state(of: pack), use: { install(pack) }, buy: { buy(pack) },
+                      block: pack.isFeatured ? nil : { blockFromSheet(pack) }, failure: $failure)
         }
         .alert("Something went wrong", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
@@ -118,13 +130,67 @@ struct PackStore: View {
     private func load() async {
         phase = .loading
         do {
-            let packs = try await HypemanAPI.shared.catalog()
+            let packs = try await Community.shared.catalog()
             phase = .loaded(packs)
+            await dropTakenDown()
             await store.loadProducts(for: packs)
             await updateEdited(store.shelf(packs))
         } catch {
             log.error("Could not load the catalog: \(error)")
             phase = .failed("Couldn’t reach the store. Check your connection.")
+        }
+    }
+
+    /// Packs on this phone that were taken down for breaking the rules are deleted from it; a voice that used one falls
+    /// back to the default. A failure leaves them for the next visit.
+    private func dropTakenDown() async {
+        do {
+            if try await Community.shared.dropTakenDown() > 0 {
+                voices.refresh()
+            }
+        } catch {
+            log.error("Could not check for taken-down packs: \(error)")
+        }
+    }
+
+    private func card(for pack: CatalogPack) -> PackCard {
+        PackCard(
+            title: pack.title,
+            description: pack.description,
+            line: pack.clips.first { $0.role == .start }?.caption,
+            isExplicit: pack.isExplicit,
+            ownerName: pack.isFeatured ? nil : pack.ownerName ?? "someone",
+            state: state(of: pack),
+            use: { install(pack) },
+            buy: { buy(pack) },
+            open: { open(pack) },
+            report: { reporting = pack },
+            block: { askToBlock(pack) }
+        )
+    }
+
+    /// Blocking needs an account: signed out, sign-in comes first, then the question again.
+    private func askToBlock(_ pack: CatalogPack) {
+        guard signedIn(or: .block(pack)) else { return }
+        blocking = pack
+    }
+
+    /// Asked in the pack's sheet already: the sheet closes and the block goes through (after sign-in if needed).
+    private func blockFromSheet(_ pack: CatalogPack) {
+        guard signedIn(or: .block(pack)) else { return }
+        opened = nil
+        block(pack)
+    }
+
+    private func block(_ pack: CatalogPack) {
+        Task {
+            do {
+                try await Community.shared.block(pack)
+                await load()
+            } catch {
+                log.error("Could not block the maker of \(pack.slug): \(error)")
+                failure = (error as? APIError)?.message ?? "Couldn’t block them. Please try again."
+            }
         }
     }
 
@@ -232,6 +298,7 @@ struct PackStore: View {
         case .install(let pack): install(pack)
         case .buy(let product): buy(product)
         case .restore: restore()
+        case .block(let pack): blocking = pack
         }
     }
 
@@ -240,6 +307,7 @@ struct PackStore: View {
         case install(CatalogPack)
         case buy(Product)
         case restore
+        case block(CatalogPack)
     }
 
     private enum Phase {
@@ -255,10 +323,14 @@ private struct PackCard: View {
     /// The START clip's line, as a taste of the pack.
     let line: String?
     let isExplicit: Bool
+    /// "by …" for a community pack; nil for Hypeman's own.
+    var ownerName: String?
     let state: PackState
     let use: () -> Void
     var buy: () -> Void = {}
     let open: () -> Void
+    var report: () -> Void = {}
+    var block: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -273,6 +345,33 @@ private struct PackCard: View {
                         .padding(.vertical, 3)
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.muted))
                         .foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 0)
+                if let ownerName {
+                    Menu {
+                        Button("Report pack", systemImage: "flag", action: report)
+                        Button("Block \(ownerName)", systemImage: "hand.raised", role: .destructive, action: block)
+                    } label: {
+                        Label("More", systemImage: "ellipsis")
+                            .labelStyle(.iconOnly)
+                            .font(.system(size: 17, weight: .bold))
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .foregroundStyle(Theme.muted)
+                }
+            }
+            if let ownerName {
+                HStack(spacing: 8) {
+                    Text("by \(ownerName)")
+                        .font(Theme.text(14, weight: .semibold, relativeTo: .subheadline))
+                    Text("COMMUNITY")
+                        .font(Theme.text(11, weight: .bold, relativeTo: .caption))
+                        .kerning(1.2)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Theme.accent, in: .rect(cornerRadius: 4))
+                        .foregroundStyle(Theme.onAccent)
                 }
             }
             Text(description)
