@@ -323,6 +323,44 @@ class PackServiceTests {
     }
 
     @Test
+    void someoneCanUploadTwentyClipsADay() {
+        UUID owner = users.save(new User()).getId();
+        Pack pack = service.createPack(owner, "Busy " + word(), "Yells", false);
+        for (int i = 0; i < 20; i++) {
+            service.requestClipUpload(pack.getId(), owner, ClipRole.values()[i % 4], "Take " + i, "video/mp4", SIZE);
+        }
+
+        assertFailsWith("LIMIT_REACHED", () -> service.requestClipUpload(pack.getId(), owner, ClipRole.START, "Again", "video/mp4", SIZE));
+        jdbc.update("UPDATE clip_uploads SET created_at = now() - interval '25 hours' WHERE user_id = ?", owner);
+        assertThat(service.requestClipUpload(pack.getId(), owner, ClipRole.START, "Next day", "video/mp4", SIZE)).isNotNull();
+    }
+
+    @Test
+    void someoneCanUploadTwoGigabytesAMonth() {
+        UUID owner = users.save(new User()).getId();
+        Pack pack = service.createPack(owner, "Heavy " + word(), "Yells", false);
+        long almostAll = 2L * 1024 * 1024 * 1024 - 100L * 1024 * 1024;
+        String log = "INSERT INTO clip_uploads (id, user_id, size_bytes, created_at) VALUES (?, ?, ?, now() - ?::interval)";
+        jdbc.update(log, UUID.randomUUID(), owner, almostAll, "10 days");
+        jdbc.update(log, UUID.randomUUID(), owner, almostAll, "31 days");
+
+        assertFailsWith("LIMIT_REACHED",
+                () -> service.requestClipUpload(pack.getId(), owner, ClipRole.START, "Big", "video/mp4", 150L * 1024 * 1024));
+        assertThat(service.requestClipUpload(pack.getId(), owner, ClipRole.START, "Small", "video/mp4", 50L * 1024 * 1024))
+                .as("what's left still fits, and last month's doesn't count").isNotNull();
+    }
+
+    @Test
+    void hypemansUploadsArentLimited() {
+        Pack pack = draft();
+        for (int i = 0; i < 25; i++) {
+            service.requestClipUpload(pack.getId(), ADMIN, ClipRole.values()[i % 4], "Take " + i, "video/mp4", SIZE);
+        }
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM clip_uploads WHERE user_id = ?", Integer.class, ADMIN)).isZero();
+    }
+
+    @Test
     void aPulledPackCannotTakeNewClips() {
         Pack pack = service.remove(publishedPack().getId());
 

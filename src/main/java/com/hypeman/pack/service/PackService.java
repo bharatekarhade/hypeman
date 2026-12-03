@@ -13,12 +13,14 @@ import com.hypeman.pack.model.ClipRole;
 import com.hypeman.pack.model.ClipStatus;
 import com.hypeman.pack.model.ClipTrim;
 import com.hypeman.pack.model.ClipUpload;
+import com.hypeman.pack.model.ClipUploadLog;
 import com.hypeman.pack.model.ClipUploadedEvent;
 import com.hypeman.pack.model.Pack;
 import com.hypeman.pack.model.PackDownload;
 import com.hypeman.pack.model.PackDownloadStats;
 import com.hypeman.pack.model.PackStatus;
 import com.hypeman.pack.repository.ClipRepository;
+import com.hypeman.pack.repository.ClipUploadLogRepository;
 import com.hypeman.pack.repository.PackDownloadRepository;
 import com.hypeman.pack.repository.PackRepository;
 import com.hypeman.purchase.service.PurchaseService;
@@ -53,6 +55,9 @@ public class PackService {
     static final int MAX_UNFINISHED = 10;
     static final int MAX_IN_REVIEW = 3;
     static final int MAX_LIVE = 10;
+    /** Someone's uploads: at most this many in any 24 hours, and this many bytes in any 30 days. */
+    static final int MAX_UPLOADS_A_DAY = 20;
+    static final long MAX_BYTES_A_MONTH = 2L * 1024 * 1024 * 1024;
     /** The community terms a user accepts when submitting a pack. */
     static final String COMMUNITY_TERMS_VERSION = "2026-12";
     /** Names that would pose as Hypeman or its staff, checked with spaces and punctuation taken out. */
@@ -65,16 +70,19 @@ public class PackService {
     private final PackRepository packRepository;
     private final ClipRepository clipRepository;
     private final PackDownloadRepository downloadRepository;
+    private final ClipUploadLogRepository uploadLog;
     private final MediaStorage mediaStorage;
     private final Clock clock;
     private final ApplicationEventPublisher events;
     private final PurchaseService purchases;
 
     public PackService(PackRepository packRepository, ClipRepository clipRepository, PackDownloadRepository downloadRepository,
-                       MediaStorage mediaStorage, Clock clock, ApplicationEventPublisher events, PurchaseService purchases) {
+                       ClipUploadLogRepository uploadLog, MediaStorage mediaStorage, Clock clock, ApplicationEventPublisher events,
+                       PurchaseService purchases) {
         this.packRepository = packRepository;
         this.clipRepository = clipRepository;
         this.downloadRepository = downloadRepository;
+        this.uploadLog = uploadLog;
         this.mediaStorage = mediaStorage;
         this.clock = clock;
         this.events = events;
@@ -156,6 +164,7 @@ public class PackService {
         if (edits != null && edits.problem() != null) {
             throw new ApplicationException("VALIDATION_FAILED", edits.problem());
         }
+        countUpload(actingAs, packId, sizeBytes);
         String extension = QUICKTIME_CONTENT_TYPE.equalsIgnoreCase(contentType) ? "mov" : "mp4";
         if (live) {
             // A live pack has all four clips; the new video waits beside the current one, which stays live until it's
@@ -291,6 +300,26 @@ public class PackService {
     }
 
     public record ClipLinks(URI thumbUrl, URI videoUrl) {
+    }
+
+    /**
+     * Logs a user's upload against their limits, or refuses it when they're over: 20 in any 24 hours, 2 GB in any 30
+     * days. The size is the one the presigned link is signed for, so S3 refuses any other. Hypeman's aren't limited.
+     */
+    private void countUpload(UUID user, UUID packId, long sizeBytes) {
+        if (Pack.HYPEMAN.equals(user)) {
+            return;
+        }
+        Instant now = clock.instant();
+        if (uploadLog.countByUserIdAndCreatedAtAfter(user, now.minus(Duration.ofDays(1))) >= MAX_UPLOADS_A_DAY) {
+            throw new ApplicationException("LIMIT_REACHED",
+                    "That's " + MAX_UPLOADS_A_DAY + " uploads in a day. Try again tomorrow.");
+        }
+        if (uploadLog.bytesSince(user, now.minus(Duration.ofDays(30))) + sizeBytes > MAX_BYTES_A_MONTH) {
+            throw new ApplicationException("LIMIT_REACHED",
+                    "You've uploaded 2 GB this month. Shorter or smaller videos will fit, or try again later.");
+        }
+        uploadLog.save(new ClipUploadLog(Ids.uuidV7(clock), user, packId, sizeBytes, now));
     }
 
     private long count(UUID owner, PackStatus... statuses) {
