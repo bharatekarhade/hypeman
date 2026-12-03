@@ -7,6 +7,8 @@ import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -117,6 +119,22 @@ public class MediaStorage {
         } catch (SdkException e) {
             throw unavailable(e);
         }
+    }
+
+    /** Every file under {@code prefix}, with when it was last written; for the storage cleanup. */
+    public List<StoredFile> list(String prefix) {
+        try {
+            List<StoredFile> files = new ArrayList<>();
+            s3.listObjectsV2Paginator(list -> list.bucket(bucket()).prefix(prefix))
+                    .contents()
+                    .forEach(object -> files.add(new StoredFile(object.key(), object.lastModified(), object.size())));
+            return files;
+        } catch (SdkException e) {
+            throw unavailable(e);
+        }
+    }
+
+    public record StoredFile(String key, Instant lastModified, long sizeBytes) {
     }
 
     private String bucket() {
