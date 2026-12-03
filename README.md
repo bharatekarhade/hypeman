@@ -62,7 +62,7 @@ allows `PUT` with a `Content-Type` header from the page's address (`http://local
 A clip is up to 15 seconds. Picking a video (up to 3 minutes and 150 MB) opens the clip editor: the part to keep, a crop
 (9:16 or free), turning and mirroring, which frame becomes the still, and a volume boost. The file itself is uploaded
 untouched with those choices (`trimStartMs`, `trimEndMs` and `edits`), they're saved on the clip (`clips.edits`, JSON),
-and ffmpeg applies them when it processes the clip, so a retry gives the same result. Each processed clip can be
+and ffmpeg applies them when it processes the clip, so a retry gives the same result. A clip can also be sound only (M4A, MP3, WAV, CAF or AAC, say a voice memo): processing turns it into a 720×1280 video of the pack's cover, or of the Hazard still in `src/main/resources/media/hazard-still.png`. The admin page's editor takes videos only. Each processed clip can be
 watched on its card, as people will get it. The editor and the previews are meant for creators too.
 
 The privacy policy is a static page at `/privacy` (`src/main/resources/static/privacy.html`), open to anyone. The app's
