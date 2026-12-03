@@ -23,6 +23,9 @@ public interface PackRepository extends JpaRepository<Pack, UUID> {
 
     List<Pack> findByStatusOrderByFeaturedRankAsc(PackStatus status);
 
+    /** The review queue: oldest submission first. */
+    List<Pack> findByStatusOrderBySubmittedAtAsc(PackStatus status);
+
     /** Someone's own packs, newest first. */
     List<Pack> findByOwnerUserIdOrderByCreatedAtDesc(UUID ownerUserId);
 

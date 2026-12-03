@@ -16,6 +16,7 @@ import com.hypeman.pack.model.ClipUpload;
 import com.hypeman.pack.model.ClipUploadLog;
 import com.hypeman.pack.model.ClipUploadedEvent;
 import com.hypeman.pack.model.Pack;
+import com.hypeman.pack.model.PackReport;
 import com.hypeman.pack.model.PackDownload;
 import com.hypeman.pack.model.PackDownloadStats;
 import com.hypeman.pack.model.PackStatus;
@@ -29,9 +30,11 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -400,10 +403,99 @@ public class PackService {
         }
     }
 
-    /** A draft goes live once all four clips are ready. IN_REVIEW is allowed too, for creator packs once review exists. */
+    /** Submitted packs waiting for review, oldest first, with their clips. */
+    @Transactional(readOnly = true)
+    public List<CatalogPack> reviewQueue() {
+        return withClips(packRepository.findByStatusOrderBySubmittedAtAsc(PackStatus.IN_REVIEW));
+    }
+
+    /**
+     * Approves a submitted pack into the store, as it was when reviewed: {@code reviewedVersion} is the content version
+     * the reviewer watched, and a pack that changed since is refused, to be looked at again.
+     */
+    @Transactional
+    public Pack approve(UUID packId, int reviewedVersion) {
+        Pack pack = inReview(packId);
+        if (pack.getContentVersion() != reviewedVersion) {
+            throw new ApplicationException("PACK_CHANGED", "This pack changed since you watched it. Look at it again.");
+        }
+        if (!everyRoleReady(packId)) {
+            throw new ApplicationException("PACK_CLIPS_NOT_READY", "All four clips must be ready before approving the pack.");
+        }
+        return pack.approve(reviewedVersion);
+    }
+
+    /** Sends a submitted pack back to its owner with the reason, to fix and resubmit. */
+    @Transactional
+    public Pack reject(UUID packId, String reason) {
+        Pack pack = inReview(packId);
+        if (reason == null || reason.isBlank() || reason.trim().length() > 500) {
+            throw new ApplicationException("VALIDATION_FAILED", "Give a reason, up to 500 characters: the owner sees it.");
+        }
+        return pack.reject(reason.trim());
+    }
+
+    /**
+     * Takes a pack out of the store for breaking the rules, whatever its state, and closes its open reports as acted on.
+     * Phones that have it delete it too (unlike an owner's own removal).
+     */
+    @Transactional
+    public Pack takeDown(UUID packId, String reason) {
+        Pack pack = findPack(packId);
+        if (pack.getTakenDownAt() != null) {
+            throw new ApplicationException("ALREADY_TAKEN_DOWN", "This pack is already taken down.");
+        }
+        if (reason == null || reason.isBlank() || reason.trim().length() > 500) {
+            throw new ApplicationException("VALIDATION_FAILED", "Give a reason, up to 500 characters: the owner sees it.");
+        }
+        reportRepository.closeOpen(packId, PackReport.Status.ACTIONED);
+        return pack.takeDown(reason.trim(), clock.instant());
+    }
+
+    /** Closes a pack's open reports as dismissed: a pack they hid comes back to the store. Returns how many. */
+    @Transactional
+    public int dismissReports(UUID packId) {
+        findPack(packId);
+        return reportRepository.closeOpen(packId, PackReport.Status.DISMISSED);
+    }
+
+    /** Open reports, grouped by pack, the pack with the oldest report first. */
+    @Transactional(readOnly = true)
+    public List<ReportedPack> openReports() {
+        Map<UUID, List<PackReport>> byPack = new LinkedHashMap<>();
+        for (PackReport report : reportRepository.findByStatusOrderByCreatedAtAsc(PackReport.Status.OPEN)) {
+            byPack.computeIfAbsent(report.getPackId(), id -> new ArrayList<>()).add(report);
+        }
+        Set<UUID> hidden = reportRepository.reportedByAtLeast(ReportService.HIDE_AFTER);
+        return packRepository.findAllById(byPack.keySet()).stream()
+                .sorted(Comparator.comparing(pack -> byPack.get(pack.getId()).getFirst().getCreatedAt()))
+                .map(pack -> new ReportedPack(pack, !Pack.HYPEMAN.equals(pack.getOwnerUserId()) && hidden.contains(pack.getId()),
+                        byPack.get(pack.getId())))
+                .toList();
+    }
+
+    /** @param hidden left out of the store until the reports are handled */
+    public record ReportedPack(Pack pack, boolean hidden, List<PackReport> reports) {
+    }
+
+    private Pack inReview(UUID packId) {
+        Pack pack = findPack(packId);
+        if (pack.getStatus() != PackStatus.IN_REVIEW) {
+            throw new ApplicationException("PACK_NOT_IN_REVIEW", "This pack isn't waiting for review.");
+        }
+        return pack;
+    }
+
+    /**
+     * Hypeman's own draft goes live once all four clips are ready. Anyone else's pack goes live only through review
+     * (approve), which checks it's the version that was watched.
+     */
     @Transactional
     public Pack publish(UUID packId) {
         Pack pack = findPack(packId);
+        if (!Pack.HYPEMAN.equals(pack.getOwnerUserId())) {
+            throw new ApplicationException("PACK_NOT_EDITABLE", "Someone else's pack goes live through review: approve it.");
+        }
         if (pack.getStatus() != PackStatus.DRAFT && pack.getStatus() != PackStatus.IN_REVIEW) {
             throw new ApplicationException("PACK_NOT_EDITABLE", "Only a draft pack can be published.");
         }

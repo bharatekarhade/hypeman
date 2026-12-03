@@ -62,6 +62,14 @@ public class User {
         return submitBannedAt;
     }
 
+    /** A strike for a pack taken down for breaking the rules. The third stops them making or submitting packs. */
+    public void strike(Instant at) {
+        strikes++;
+        if (strikes >= 3 && submitBannedAt == null) {
+            submitBannedAt = at;
+        }
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }

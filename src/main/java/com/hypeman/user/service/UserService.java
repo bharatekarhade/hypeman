@@ -81,6 +81,14 @@ public class UserService {
         return user;
     }
 
+    /** A strike for breaking the community rules; the third stops them making or submitting packs. */
+    @Transactional
+    public User strike(UUID userId) {
+        User user = users.findById(userId).orElseThrow(UserService::notFound);
+        user.strike(clock.instant());
+        return user;
+    }
+
     /** They can sign in again. */
     @Transactional
     public User unban(UUID userId) {

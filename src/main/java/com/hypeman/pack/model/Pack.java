@@ -137,6 +137,28 @@ public class Pack {
         return this;
     }
 
+    /** Approved as reviewed: into the store. */
+    public Pack approve(int reviewedVersion) {
+        this.reviewedVersion = reviewedVersion;
+        this.status = PackStatus.PUBLISHED;
+        return this;
+    }
+
+    /** Back to its owner to fix and resubmit. */
+    public Pack reject(String reason) {
+        this.rejectionReason = reason;
+        this.status = PackStatus.REJECTED;
+        return this;
+    }
+
+    /** Out of the store for breaking the rules. Unlike an owner's removal, phones that have it delete it too. */
+    public Pack takeDown(String reason, Instant at) {
+        this.takedownReason = reason;
+        this.takenDownAt = at;
+        this.status = PackStatus.REMOVED;
+        return contentChanged();
+    }
+
     public Pack publish(){
         this.status = PackStatus.PUBLISHED;
         return this;
