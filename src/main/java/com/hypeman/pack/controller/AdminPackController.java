@@ -127,13 +127,22 @@ class AdminPackController {
                              @Size(max = 100) String productId) {
     }
 
+    /**
+     * @param ownerUserId the account that made it (the admin may see it; the app never does)
+     * @param ownerName   "by …", fixed when it was submitted
+     * @param featured    one of Hypeman's own packs
+     */
     record AdminPackView(UUID id, String slug, String title, String description, boolean isExplicit, boolean isFree,
-                         String productId, PackStatus status, int contentVersion, List<AdminClipView> clips) {
+                         String productId, PackStatus status, int contentVersion, UUID ownerUserId, String ownerName, boolean featured,
+                         Instant submittedAt, String rejectionReason, Instant takenDownAt, String takedownReason,
+                         List<AdminClipView> clips) {
 
         static AdminPackView of(CatalogPack entry, Function<Clip, ClipLinks> links) {
             Pack pack = entry.pack();
             return new AdminPackView(pack.getId(), pack.getSlug(), pack.getTitle(), pack.getDescription(), pack.isExplicit(),
-                    pack.isFree(), pack.getProductId(), pack.getStatus(), pack.getContentVersion(),
+                    pack.isFree(), pack.getProductId(), pack.getStatus(), pack.getContentVersion(), pack.getOwnerUserId(),
+                    pack.getOwnerName(), Pack.HYPEMAN.equals(pack.getOwnerUserId()), pack.getSubmittedAt(), pack.getRejectionReason(),
+                    pack.getTakenDownAt(), pack.getTakedownReason(),
                     entry.clips().stream().map(clip -> AdminClipView.of(clip, links.apply(clip))).toList());
         }
     }
