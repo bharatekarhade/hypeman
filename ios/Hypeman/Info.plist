@@ -4,6 +4,8 @@
 <dict>
 	<key>HypemanAPIBaseURL</key>
 	<string>$(HYPEMAN_API_BASE_URL)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Hypeman films the clips for a pack you make.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Hypeman records your own voice to yell at you.</string>
 	<key>NSAppTransportSecurity</key>
