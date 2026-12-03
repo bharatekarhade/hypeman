@@ -93,6 +93,40 @@ public class ClipTranscoder {
         return new Outputs(video, audio, alarm, thumb);
     }
 
+    /**
+     * The same four files from a sound-only clip (a voice memo, say): the video is the {@code still} picture held for
+     * the sound's length, 720×1280, filled edge to edge; the thumbnail is the still. Only the volume boost of the edits
+     * applies.
+     *
+     * @param still the pack's cover, or the Hazard still
+     */
+    public Outputs transcodeSoundOnly(Path source, Path outputDir, long startMs, long lengthMs, Path still, VideoEdits edits) {
+        String failed = "We couldn't convert that sound. Try exporting it again as an M4A or MP3.";
+        Path video = outputDir.resolve("video.mp4");
+        Path audio = outputDir.resolve("audio.m4a");
+        Path alarm = outputDir.resolve("alarm.caf");
+        Path thumb = outputDir.resolve("thumb.jpg");
+        Path ffmpegLog = outputDir.resolve("ffmpeg.log");
+        List<String> part = List.of("-ss", seconds(startMs), "-t", seconds(lengthMs));
+        String sound = soundFilters(edits);
+        String fill = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
+        List<String> command = new ArrayList<>(List.of("ffmpeg", "-nostdin", "-y", "-v", "error",
+                "-loop", "1", "-framerate", "30", "-i", still.toString()));
+        command.addAll(part);
+        command.addAll(List.of("-i", source.toString(), "-map", "0:v:0", "-map", "1:a:0", "-vf", fill + ",format=yuv420p",
+                "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-crf", "28",
+                "-af", sound, "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-shortest",
+                "-movflags", "+faststart", "-map_metadata", "-1", video.toString()));
+        run(command, ffmpegLog, failed);
+        run(ffmpeg(part, source, "-map", "0:a:0", "-vn", "-af", sound, "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
+                "-map_metadata", "-1", audio.toString()), ffmpegLog, failed);
+        run(ffmpeg(part, source, "-map", "0:a:0", "-vn", "-af", sound, "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le",
+                "-map_metadata", "-1", alarm.toString()), ffmpegLog, failed);
+        run(List.of("ffmpeg", "-nostdin", "-y", "-v", "error", "-i", still.toString(), "-frames:v", "1",
+                "-vf", fill + ",scale=-2:480", "-q:v", "4", thumb.toString()), ffmpegLog, failed);
+        return new Outputs(video, audio, alarm, thumb);
+    }
+
     /** Rotation, then mirroring, then the crop, which is in fractions of the picture as it looks after both. */
     static String pictureFilters(VideoEdits edits) {
         if (edits == null) {

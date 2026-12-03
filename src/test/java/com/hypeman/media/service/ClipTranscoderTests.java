@@ -116,6 +116,26 @@ class ClipTranscoderTests {
     }
 
     @Test
+    void aSoundOnlyClipBecomesAVideoOfTheStill() throws Exception {
+        Path sound = dir.resolve("memo.m4a");
+        assertThat(new ProcessBuilder("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+                "-c:a", "aac", sound.toString()).inheritIO().start().waitFor()).isZero();
+        Path still = Path.of("src/main/resources/media/hazard-still.png");
+
+        Probe probe = transcoder.probe(sound);
+        Outputs outputs = transcoder.transcodeSoundOnly(sound, dir, 500, 3_000, still, new VideoEdits(null, null, null, null, 2.0));
+
+        assertThat(probe.hasVideo()).isFalse();
+        JsonNode video = streams(outputs.video());
+        assertThat(codecs(video)).containsExactly("h264", "aac");
+        assertThat(video.path("streams").get(0).path("width").asInt()).isEqualTo(720);
+        assertThat(video.path("streams").get(0).path("height").asInt()).isEqualTo(1280);
+        assertThat(transcoder.probe(outputs.video()).durationMs()).isBetween(2_900L, 3_200L);
+        assertThat(codecs(streams(outputs.alarm()))).containsExactly("pcm_s16le");
+        assertThat(streams(outputs.thumb()).path("streams").get(0).path("height").asInt()).isEqualTo(480);
+    }
+
+    @Test
     void aFileThatIsNotAVideoIsRejected() throws Exception {
         Path junk = Files.writeString(dir.resolve("junk.mp4"), "not a video");
 
