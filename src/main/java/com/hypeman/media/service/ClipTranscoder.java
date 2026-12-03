@@ -37,7 +37,7 @@ public class ClipTranscoder {
     public Probe probe(Path source) {
         Path report = source.resolveSibling("probe.json");
         run(List.of("ffprobe", "-v", "error", "-print_format", "json", "-show_entries", "format=duration:stream=codec_type",
-                source.toString()), report, "We couldn't read that file. Upload an MP4 or MOV video.");
+                source.toString()), report, "We couldn't read that file. Upload a video or an audio file.");
         try {
             JsonNode root = json.readTree(Files.readString(report));
             boolean video = false;
@@ -49,7 +49,7 @@ public class ClipTranscoder {
             long durationMs = Math.round(Double.parseDouble(root.path("format").path("duration").asString("0")) * 1000);
             return new Probe(durationMs, video, audio);
         } catch (IOException | JacksonException | NumberFormatException e) {
-            throw new TranscodeException("We couldn't read that file. Upload an MP4 or MOV video.", e);
+            throw new TranscodeException("We couldn't read that file. Upload a video or an audio file.", e);
         }
     }
 

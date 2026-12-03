@@ -42,6 +42,7 @@ import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -92,6 +93,8 @@ class PackServiceTests {
     void fakeS3AndFfmpeg() {
         when(transcoder.probe(any())).thenReturn(new Probe(4_200, true, true));
         when(transcoder.transcode(any(), any(), anyLong(), anyLong(), any()))
+                .thenReturn(new Outputs(Path.of("video.mp4"), Path.of("audio.m4a"), Path.of("alarm.caf"), Path.of("thumb.jpg")));
+        when(transcoder.transcodeSoundOnly(any(), any(), anyLong(), anyLong(), any(), any()))
                 .thenReturn(new Outputs(Path.of("video.mp4"), Path.of("audio.m4a"), Path.of("alarm.caf"), Path.of("thumb.jpg")));
         when(media.presignUpload(anyString(), anyString(), anyLong())).thenAnswer(call -> new PresignedUpload(
                 URI.create("https://hypeman-media-test.s3.ap-northeast-1.amazonaws.com/" + call.getArgument(0)),
@@ -220,15 +223,18 @@ class PackServiceTests {
     }
 
     @Test
-    void onlyVideosCanBeUploaded() {
+    void videosAndSoundsCanBeUploaded() {
         Pack pack = draft();
 
-        for (String type : new String[] {null, "image/png", "audio/mpeg", "video/webm"}) {
+        for (String type : new String[] {null, "image/png", "video/webm", "application/pdf"}) {
             assertFailsWith("UNSUPPORTED_FILE_TYPE",
                     () -> service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "Go.", type, SIZE));
         }
         assertThat(clips.findByPackIdOrderByRole(pack.getId())).isEmpty();
+        UUID memo = service.requestClipUpload(pack.getId(), ADMIN, ClipRole.NAG, "Up.", "audio/mpeg", SIZE).clipId();
+        assertThat(clips.findById(memo).orElseThrow().getSourceKey()).endsWith(".mp3");
     }
+
 
     @Test
     void uploadingToAPackThatDoesNotExistFails() {
@@ -605,6 +611,37 @@ class PackServiceTests {
         service.completeClipUpload(clipId, Pack.HYPEMAN);
 
         assertThat(waitUntilReplaced(clipId).getEdits()).isEqualTo(edits);
+    }
+
+    @Test
+    void aSoundOnlyClipIsShownOnTheHazardStill() {
+        when(transcoder.probe(any())).thenReturn(new Probe(4_200, false, true));
+
+        Clip clip = processedClip();
+
+        assertThat(clip.getStatus()).isEqualTo(ClipStatus.READY);
+        ArgumentCaptor<Path> still = ArgumentCaptor.forClass(Path.class);
+        verify(transcoder).transcodeSoundOnly(any(), any(), eq(0L), eq(4_200L), still.capture(), any());
+        assertThat(still.getValue().getFileName().toString()).isEqualTo("still");
+    }
+
+    @Test
+    void aSoundOnlyClipIsShownOnItsPacksCover() {
+        when(transcoder.probe(any())).thenReturn(new Probe(4_200, false, true));
+        Pack pack = draft();
+        jdbc.update("UPDATE packs SET photo_key = 'packs/cover.jpg' WHERE id = ?", pack.getId());
+
+        UUID clipId = service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "Go.", "audio/mp4", SIZE).clipId();
+        assertThat(completeAndWait(clipId).getStatus()).isEqualTo(ClipStatus.READY);
+
+        verify(media).download(eq("packs/cover.jpg"), any());
+    }
+
+    @Test
+    void aFileWithNeitherSoundNorVideoFails() {
+        when(transcoder.probe(any())).thenReturn(new Probe(4_200, false, false));
+
+        assertThat(processedClip().getFailureReason()).isEqualTo("That file has no sound or video. Upload a video or an audio file.");
     }
 
     @Test

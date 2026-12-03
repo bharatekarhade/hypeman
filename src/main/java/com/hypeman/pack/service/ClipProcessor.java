@@ -14,6 +14,7 @@ import com.hypeman.pack.repository.ClipRepository;
 import com.hypeman.pack.repository.PackRepository;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +28,7 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -81,11 +83,10 @@ public class ClipProcessor {
             Path source = workDir.resolve("source");
             mediaStorage.download(sourceKey, source);
             Probe probe = transcoder.probe(source);
-            if (!probe.hasVideo()) {
-                throw new TranscodeException("That file has no video. Upload an MP4 or MOV video.", null);
-            }
             if (!probe.hasAudio()) {
-                throw new TranscodeException("That video has no sound. A clip needs someone yelling in it.", null);
+                throw new TranscodeException(probe.hasVideo()
+                        ? "That video has no sound. A clip needs someone yelling in it."
+                        : "That file has no sound or video. Upload a video or an audio file.", null);
             }
             long startMs = 0;
             long lengthMs = probe.durationMs();
@@ -102,7 +103,10 @@ public class ClipProcessor {
                 startMs = trim.startMs();
                 lengthMs = Math.min(trim.endMs(), probe.durationMs()) - startMs;
             }
-            Outputs outputs = transcoder.transcode(source, workDir, startMs, lengthMs, edits);
+            // A sound-only clip (a voice memo) is shown on the pack's cover, or the Hazard still.
+            Outputs outputs = probe.hasVideo()
+                    ? transcoder.transcode(source, workDir, startMs, lengthMs, edits)
+                    : transcoder.transcodeSoundOnly(source, workDir, startMs, lengthMs, stillFor(clipId, workDir), edits);
             long clipLengthMs = lengthMs;
             String videoKey = processedKey(sourceKey, "video", "mp4");
             String audioKey = processedKey(sourceKey, "audio", "m4a");
@@ -145,6 +149,23 @@ public class ClipProcessor {
         } catch (RuntimeException e) {
             log.error("Could not record the processing result for clip {}", clipId, e);
         }
+    }
+
+    /** The picture a sound-only clip shows: its pack's cover, else the Hazard still that ships with the server. */
+    private Path stillFor(UUID clipId, Path workDir) throws IOException {
+        Path still = workDir.resolve("still");
+        String cover = clipRepository.findById(clipId)
+                .flatMap(clip -> packRepository.findById(clip.getPackId()))
+                .map(Pack::getPhotoKey)
+                .orElse(null);
+        if (cover != null) {
+            mediaStorage.download(cover, still);
+            return still;
+        }
+        try (InputStream hazard = new ClassPathResource("media/hazard-still.png").getInputStream()) {
+            Files.copy(hazard, still);
+        }
+        return still;
     }
 
     /** 3:20 for 200 seconds. */

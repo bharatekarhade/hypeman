@@ -47,8 +47,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PackService {
 
-    private static final String MP4_CONTENT_TYPE = "video/mp4";
-    private static final String QUICKTIME_CONTENT_TYPE = "video/quicktime";
+    /** What a clip can be uploaded as, and the file extension its original gets: a video, or sound alone. */
+    private static final Map<String, String> UPLOAD_TYPES = Map.of(
+            "video/mp4", "mp4", "video/quicktime", "mov",
+            "audio/mp4", "m4a", "audio/x-m4a", "m4a", "audio/aac", "aac", "audio/mpeg", "mp3",
+            "audio/wav", "wav", "audio/x-wav", "wav", "audio/x-caf", "caf");
     private static final int MAX_TITLE_LENGTH = 60;
     private static final int MAX_CAPTION_LENGTH = 120;
     /** Limits on one person's community packs: unfinished (draft or rejected), waiting for review, and live. */
@@ -152,8 +155,9 @@ public class PackService {
         if (caption == null || caption.isBlank() || caption.trim().length() > MAX_CAPTION_LENGTH) {
             throw new ApplicationException("VALIDATION_FAILED", "The caption must not be blank or over 120 characters.");
         }
-        if (!MP4_CONTENT_TYPE.equalsIgnoreCase(contentType) && !QUICKTIME_CONTENT_TYPE.equalsIgnoreCase(contentType)) {
-            throw new ApplicationException("UNSUPPORTED_FILE_TYPE", "Upload an MP4 or MOV video.");
+        String extension = contentType == null ? null : UPLOAD_TYPES.get(contentType.toLowerCase(Locale.ROOT));
+        if (extension == null) {
+            throw new ApplicationException("UNSUPPORTED_FILE_TYPE", "Upload a video (MP4 or MOV) or an audio file (M4A, MP3, WAV, CAF or AAC).");
         }
         if (trim != null && (trim.startMs() < 0 || trim.endMs() <= trim.startMs())) {
             throw new ApplicationException("VALIDATION_FAILED", "The part to keep must start at 0 or later and end after it starts.");
@@ -165,7 +169,6 @@ public class PackService {
             throw new ApplicationException("VALIDATION_FAILED", edits.problem());
         }
         countUpload(actingAs, packId, sizeBytes);
-        String extension = QUICKTIME_CONTENT_TYPE.equalsIgnoreCase(contentType) ? "mov" : "mp4";
         if (live) {
             // A live pack has all four clips; the new video waits beside the current one, which stays live until it's
             // processed. Its line is changed on its own (editCaption), so a failed upload can't leave a mismatched line.

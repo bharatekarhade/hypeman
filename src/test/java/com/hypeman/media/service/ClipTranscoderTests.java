@@ -141,7 +141,7 @@ class ClipTranscoderTests {
 
         assertThatThrownBy(() -> transcoder.probe(junk))
                 .isInstanceOf(TranscodeException.class)
-                .hasMessage("We couldn't read that file. Upload an MP4 or MOV video.");
+                .hasMessage("We couldn't read that file. Upload a video or an audio file.");
     }
 
     private Path generate(String name, String size, boolean withSound, int seconds) throws Exception {
