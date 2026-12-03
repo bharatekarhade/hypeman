@@ -78,7 +78,7 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/v1/packs", "/v1/packs/*/preview").permitAll()
                         // Free packs download signed out; PackService.media asks for sign-in on a paid one. A token that is
                         // sent is still checked, so a bad or expired one is turned away.
-                        .requestMatchers(HttpMethod.POST, "/v1/packs/*/media", "/v1/packs/*/report").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/v1/packs/*/media", "/v1/packs/*/report", "/v1/packs/taken-down").permitAll()
                         .requestMatchers(HttpMethod.POST, "/v1/app-store/notifications").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
                         // The admin page itself; everything it does goes through /v1/admin/** and needs the admin token.

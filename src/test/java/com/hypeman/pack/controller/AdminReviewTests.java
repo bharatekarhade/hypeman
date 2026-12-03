@@ -22,6 +22,7 @@ import com.hypeman.pack.repository.ClipRepository;
 import com.hypeman.pack.service.PackService;
 import com.hypeman.user.model.User;
 import com.hypeman.user.repository.UserRepository;
+import com.hypeman.user.service.UserService;
 import com.jayway.jsonpath.JsonPath;
 import java.net.URI;
 import java.nio.file.Path;
@@ -69,6 +70,9 @@ class AdminReviewTests {
 
     @Autowired
     TokenService tokens;
+
+    @Autowired
+    UserService userService;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -182,6 +186,52 @@ class AdminReviewTests {
     }
 
     @Test
+    void deletingAnAccountTakesItsPacksDownEverywhere() throws Exception {
+        UUID owner = users.save(new User()).getId();
+        Pack draft = service.createPack(owner, "Draft " + UUID.randomUUID().toString().substring(0, 8), "Unseen", false);
+        Pack waiting = submittedPackOf(owner);
+        Pack live = livePack(owner, "Sam");
+        Pack pulled = livePack(owner, "Sam");
+        service.removeOwnPack(pulled.getId(), owner);
+        jdbc.update("INSERT INTO pack_reports (id, pack_id, reason) VALUES (?, ?, 'SPAM')", UUID.randomUUID(), live.getId());
+
+        userService.delete(owner, null);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM packs WHERE id IN (?, ?)", Integer.class, draft.getId(), waiting.getId()))
+                .as("packs nobody saw are deleted").isZero();
+        for (Pack pack : List.of(live, pulled)) {
+            assertThat(jdbc.queryForObject("SELECT status FROM packs WHERE id = ?", String.class, pack.getId())).isEqualTo("REMOVED");
+            assertThat(jdbc.queryForObject("SELECT taken_down_at IS NOT NULL AND owner_user_id IS NULL FROM packs WHERE id = ?",
+                    Boolean.class, pack.getId())).as("taken down, and no longer linked to the account").isTrue();
+        }
+        assertThat(jdbc.queryForObject("SELECT status FROM pack_reports WHERE pack_id = ?", String.class, live.getId())).isEqualTo("ACTIONED");
+        MvcTestResult check = mvc.post().uri("/v1/packs/taken-down").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"packIds\": [\"" + live.getId() + "\", \"" + pulled.getId() + "\"]}").exchange();
+        assertThat(this.<List<String>>read(check, "$.takenDown")).containsExactlyInAnyOrder(live.getId().toString(), pulled.getId().toString());
+    }
+
+    @Test
+    void aPhoneLearnsWhichOfItsPacksWereTakenDown() throws Exception {
+        Pack fine = livePack(users.save(new User()).getId(), "Fine");
+        Pack bad = livePack(users.save(new User()).getId(), "Bad");
+        Pack pulledByOwner = livePack(users.save(new User()).getId(), "Pulled");
+        service.removeOwnPack(pulledByOwner.getId(), pulledByOwner.getOwnerUserId());
+        admin(mvc.post().uri("/v1/admin/packs/{id}/takedown", bad.getId()), """
+                {"reason": "Copyright", "strike": false}""");
+
+        MvcTestResult check = mvc.post().uri("/v1/packs/taken-down").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"packIds\": [\"%s\", \"%s\", \"%s\", \"%s\"]}".formatted(fine.getId(), bad.getId(),
+                        pulledByOwner.getId(), UUID.randomUUID())).exchange();
+
+        assertThat(check).hasStatusOk();
+        assertThat(this.<List<String>>read(check, "$.takenDown")).as("an owner's own removal stays on phones")
+                .containsExactly(bad.getId().toString());
+        String tooMany = "{\"packIds\": [" + String.join(",", java.util.Collections.nCopies(201, "\"" + UUID.randomUUID() + "\"")) + "]}";
+        assertError(mvc.post().uri("/v1/packs/taken-down").contentType(MediaType.APPLICATION_JSON).content(tooMany).exchange(),
+                HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED");
+    }
+
+    @Test
     void aStrikeByHandAndTheTokenIsNeeded() throws Exception {
         UUID user = users.save(new User()).getId();
 
@@ -197,7 +247,14 @@ class AdminReviewTests {
     }
 
     private Pack submittedPack(String name) {
-        UUID owner = users.save(new User()).getId();
+        return submittedPackOf(users.save(new User()).getId(), name);
+    }
+
+    private Pack submittedPackOf(UUID owner) {
+        return submittedPackOf(owner, "Sam");
+    }
+
+    private Pack submittedPackOf(UUID owner, String name) {
         Pack pack = readyPack(owner);
         service.submit(pack.getId(), owner, name, true);
         return service.pack(pack.getId()).pack();

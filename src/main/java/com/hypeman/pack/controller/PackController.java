@@ -8,6 +8,9 @@ import com.hypeman.pack.model.ReportReason;
 import com.hypeman.pack.service.PackService;
 import com.hypeman.pack.service.PackService.Section;
 import com.hypeman.pack.service.ReportService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -67,6 +70,21 @@ class PackController {
     }
 
     record ReportRequest(ReportReason reason, String note) {
+    }
+
+    /**
+     * Which of the packs on a phone were taken down for breaking the rules, so the app deletes them. Public: free packs
+     * install signed out. Up to 200 ids at a time.
+     */
+    @PostMapping("/taken-down")
+    TakenDownResponse takenDown(@Valid @RequestBody TakenDownRequest body) {
+        return new TakenDownResponse(packs.takenDown(body.packIds()));
+    }
+
+    record TakenDownRequest(@NotNull @Size(max = 200) List<UUID> packIds) {
+    }
+
+    record TakenDownResponse(List<UUID> takenDown) {
     }
 
     /** A pack in the store, before it's used or bought. Public, and not counted as a download. */
