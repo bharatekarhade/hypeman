@@ -2,6 +2,7 @@ package com.hypeman.pack.repository;
 
 import com.hypeman.pack.model.Pack;
 import com.hypeman.pack.model.PackStatus;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -24,6 +25,9 @@ public interface PackRepository extends JpaRepository<Pack, UUID> {
 
     /** Someone's own packs, newest first. */
     List<Pack> findByOwnerUserIdOrderByCreatedAtDesc(UUID ownerUserId);
+
+    /** How many of someone's packs are in these states, for the limits on community packs. */
+    long countByOwnerUserIdAndStatusIn(UUID ownerUserId, Collection<PackStatus> statuses);
 
     List<Pack> findAllByOrderByCreatedAtDesc();
 }

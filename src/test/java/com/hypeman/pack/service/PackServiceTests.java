@@ -289,6 +289,40 @@ class PackServiceTests {
     }
 
     @Test
+    void someoneCanHaveTenPacksOnTheGo() {
+        UUID owner = users.save(new User()).getId();
+        for (int i = 0; i < 10; i++) {
+            service.createPack(owner, "Pack " + i + " " + word(), "Yells", false);
+        }
+
+        assertFailsWith("LIMIT_REACHED", () -> service.createPack(owner, "Eleventh " + word(), "Yells", false));
+    }
+
+    @Test
+    void someoneCanHaveThreePacksWaitingForReview() {
+        UUID owner = users.save(new User()).getId();
+        for (int i = 0; i < 3; i++) {
+            setStatus(service.createPack(owner, "Waiting " + i + " " + word(), "Yells", false), PackStatus.IN_REVIEW);
+        }
+        Pack fourth = readyPackOf(owner);
+
+        assertFailsWith("LIMIT_REACHED", () -> service.submit(fourth.getId(), owner, "Sam", true));
+    }
+
+    @Test
+    void someoneCanHaveTenPacksInTheStore() {
+        UUID owner = users.save(new User()).getId();
+        for (int i = 0; i < 10; i++) {
+            setStatus(service.createPack(owner, "Live " + i + " " + word(), "Yells", false), PackStatus.PUBLISHED);
+        }
+        Pack eleventh = readyPackOf(owner);
+
+        assertFailsWith("LIMIT_REACHED", () -> service.submit(eleventh.getId(), owner, "Sam", true));
+        setStatus(packs.findByOwnerUserIdOrderByCreatedAtDesc(owner).getLast(), PackStatus.REMOVED);
+        assertThat(service.submit(eleventh.getId(), owner, "Sam", true).getStatus()).isEqualTo(PackStatus.IN_REVIEW);
+    }
+
+    @Test
     void aPulledPackCannotTakeNewClips() {
         Pack pack = service.remove(publishedPack().getId());
 
@@ -686,6 +720,17 @@ class PackServiceTests {
         Pack pulled = service.remove(publishedPack().getId());
 
         assertFailsWith("PACK_NOT_EDITABLE", () -> service.publish(pulled.getId()));
+    }
+
+    /** A draft of the owner's with all four clips ready, ready to submit. */
+    private Pack readyPackOf(UUID owner) {
+        Pack pack = service.createPack(owner, "Ready " + word(), "Yells", false);
+        for (ClipRole role : ClipRole.values()) {
+            UUID clipId = service.requestClipUpload(pack.getId(), owner, role, "Line for " + role, "video/mp4", SIZE).clipId();
+            service.completeClipUpload(clipId, owner);
+            assertThat(waitUntilProcessed(clipId).getStatus()).isEqualTo(ClipStatus.READY);
+        }
+        return pack;
     }
 
     private void setStatus(Pack pack, PackStatus status) {

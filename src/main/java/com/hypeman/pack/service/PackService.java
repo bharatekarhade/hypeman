@@ -49,6 +49,10 @@ public class PackService {
     private static final String QUICKTIME_CONTENT_TYPE = "video/quicktime";
     private static final int MAX_TITLE_LENGTH = 60;
     private static final int MAX_CAPTION_LENGTH = 120;
+    /** Limits on one person's community packs: unfinished (draft or rejected), waiting for review, and live. */
+    static final int MAX_UNFINISHED = 10;
+    static final int MAX_IN_REVIEW = 3;
+    static final int MAX_LIVE = 10;
     /** The community terms a user accepts when submitting a pack. */
     static final String COMMUNITY_TERMS_VERSION = "2026-12";
     /** Names that would pose as Hypeman or its staff, checked with spaces and punctuation taken out. */
@@ -108,6 +112,10 @@ public class PackService {
         }
         if (description == null || description.trim().length() > 500) {
             throw new ApplicationException("VALIDATION_FAILED", "The description must not be missing or over 500 characters.");
+        }
+        if (count(owner, PackStatus.DRAFT, PackStatus.REJECTED) >= MAX_UNFINISHED) {
+            throw new ApplicationException("LIMIT_REACHED",
+                    "You have " + MAX_UNFINISHED + " packs on the go. Finish or delete one to start another.");
         }
         String trimmed = title.trim();
         return packRepository.save(Pack.ownedBy(owner, uniqueSlug(trimmed), trimmed, description.trim(), isExplicit));
@@ -285,6 +293,10 @@ public class PackService {
     public record ClipLinks(URI thumbUrl, URI videoUrl) {
     }
 
+    private long count(UUID owner, PackStatus... statuses) {
+        return packRepository.countByOwnerUserIdAndStatusIn(owner, List.of(statuses));
+    }
+
     private boolean everyRoleReady(UUID packId) {
         List<Clip> clips = clipRepository.findByPackIdOrderByRole(packId);
         return Arrays.stream(ClipRole.values())
@@ -327,6 +339,14 @@ public class PackService {
         }
         if (!termsAccepted) {
             throw new ApplicationException("VALIDATION_FAILED", "Accept the community terms to submit.");
+        }
+        if (count(owner, PackStatus.IN_REVIEW) >= MAX_IN_REVIEW) {
+            throw new ApplicationException("LIMIT_REACHED",
+                    "You have " + MAX_IN_REVIEW + " packs waiting for review. Submit this one once one of them is through.");
+        }
+        if (count(owner, PackStatus.PUBLISHED) >= MAX_LIVE) {
+            throw new ApplicationException("LIMIT_REACHED",
+                    "You have " + MAX_LIVE + " packs in the store. Remove one to submit another.");
         }
         return pack.submit(name, COMMUNITY_TERMS_VERSION, clock.instant());
     }
