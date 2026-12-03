@@ -34,6 +34,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -62,6 +63,9 @@ class MyPackControllerTests {
 
     @Autowired
     PackRepository packs;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @MockitoBean
     MediaStorage media;
@@ -167,6 +171,22 @@ class MyPackControllerTests {
         assertThat(me.delete("/v1/me/packs/" + packId)).hasStatus(HttpStatus.NO_CONTENT);
 
         assertError(me.get("/v1/me/packs/" + packId), HttpStatus.NOT_FOUND, "PACK_NOT_FOUND");
+    }
+
+    @Test
+    void threeStrikesStopMakingPacksButNotTheAccount() throws Exception {
+        Person me = signedIn("Sam");
+        String packId = draftWithClips(me);
+        jdbc.update("UPDATE users SET strikes = 3, submit_banned_at = now() WHERE id = ?", me.id());
+
+        assertError(me.post("/v1/me/packs", """
+                {"title": "Again", "description": "Yells", "isExplicit": false}"""), HttpStatus.FORBIDDEN, "SUBMIT_BANNED");
+        assertError(me.post("/v1/me/packs/" + packId + "/submit", """
+                {"termsAccepted": true}"""), HttpStatus.FORBIDDEN, "SUBMIT_BANNED");
+        assertError(me.post("/v1/me/packs/" + packId + "/clips", """
+                {"role": "NAG", "caption": "Up", "contentType": "video/mp4", "sizeBytes": 1000}"""), HttpStatus.FORBIDDEN, "SUBMIT_BANNED");
+        assertThat(me.get("/v1/me/packs")).as("they still see their packs").hasStatusOk();
+        assertThat(me.delete("/v1/me/packs/" + packId)).as("and can remove them").hasStatus(HttpStatus.NO_CONTENT);
     }
 
     @Test

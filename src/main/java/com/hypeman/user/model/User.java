@@ -20,6 +20,12 @@ public class User {
 
     private Instant bannedAt;
 
+    /** Strikes for packs taken down for breaking the rules (V13). */
+    private int strikes;
+
+    /** Three strikes: can't make or submit packs; the account itself still works. */
+    private Instant submitBannedAt;
+
     @Column(insertable = false, updatable = false)
     private Instant createdAt;
 
@@ -41,6 +47,19 @@ public class User {
 
     public Instant getBannedAt() {
         return bannedAt;
+    }
+
+    public int getStrikes() {
+        return strikes;
+    }
+
+    /** Can't make, fill or submit packs any more. */
+    public boolean isSubmitBanned() {
+        return submitBannedAt != null;
+    }
+
+    public Instant getSubmitBannedAt() {
+        return submitBannedAt;
     }
 
     public Instant getCreatedAt() {

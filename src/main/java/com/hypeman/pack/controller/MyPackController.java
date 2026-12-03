@@ -1,6 +1,7 @@
 package com.hypeman.pack.controller;
 
 import com.hypeman.auth.service.TokenService;
+import com.hypeman.common.ApplicationException;
 import com.hypeman.pack.controller.MyPackView.MyClipView;
 import com.hypeman.pack.model.Clip;
 import com.hypeman.pack.model.ClipUpload;
@@ -44,7 +45,7 @@ class MyPackController {
 
     @PostMapping("/packs")
     ResponseEntity<MyPackView> create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateRequest body) {
-        Pack pack = packs.createPack(me(token), body.title(), body.description(), body.isExplicit());
+        Pack pack = packs.createPack(maker(token), body.title(), body.description(), body.isExplicit());
         return ResponseEntity.created(URI.create("/v1/me/packs/" + pack.getId())).body(view(pack.getId(), token));
     }
 
@@ -75,7 +76,7 @@ class MyPackController {
     /** Step one of a clip: a signed link to PUT the video to. */
     @PostMapping("/packs/{packId}/clips")
     ClipUpload upload(@AuthenticationPrincipal Jwt token, @PathVariable UUID packId, @Valid @RequestBody ClipUploadRequest body) {
-        return packs.requestClipUpload(packId, me(token), body.role(), body.caption(), body.contentType(), body.sizeBytes(),
+        return packs.requestClipUpload(packId, maker(token), body.role(), body.caption(), body.contentType(), body.sizeBytes(),
                 body.trim(), body.edits());
     }
 
@@ -89,7 +90,7 @@ class MyPackController {
     /** Into review: four ready clips, a name to show, and the community terms accepted. */
     @PostMapping("/packs/{packId}/submit")
     MyPackView submit(@AuthenticationPrincipal Jwt token, @PathVariable UUID packId, @RequestBody(required = false) SubmitRequest body) {
-        UUID me = me(token);
+        UUID me = maker(token);
         packs.submit(packId, me, users.get(me).getDisplayName(), body != null && Boolean.TRUE.equals(body.termsAccepted()));
         return view(packId, token);
     }
@@ -107,6 +108,16 @@ class MyPackController {
 
     private static UUID me(Jwt token) {
         return TokenService.userId(token);
+    }
+
+    /** The user, if they may still make packs: three strikes stop new packs, uploads and submissions. */
+    private UUID maker(Jwt token) {
+        UUID me = me(token);
+        if (users.get(me).isSubmitBanned()) {
+            throw new ApplicationException("SUBMIT_BANNED",
+                    "You can't make or submit packs any more: three of your packs broke the community rules.");
+        }
+        return me;
     }
 
     record CreateRequest(@NotNull String title, @NotNull @Size(max = 500) String description, boolean isExplicit) {
