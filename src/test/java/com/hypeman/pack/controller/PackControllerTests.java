@@ -270,8 +270,8 @@ class PackControllerTests {
     private Pack publishedPack(String productId) {
         Pack pack = service.createDefaultPack("Coach " + word(), "Yells at you", false, productId);
         for (ClipRole role : ClipRole.values()) {
-            UUID clipId = service.requestClipUpload(pack.getId(), null, role, "Line for " + role, "video/mp4", 4_200_000).clipId();
-            service.completeClipUpload(clipId);
+            UUID clipId = service.requestClipUpload(pack.getId(), Pack.HYPEMAN, role, "Line for " + role, "video/mp4", 4_200_000).clipId();
+            service.completeClipUpload(clipId, Pack.HYPEMAN);
             await().atMost(Duration.ofSeconds(10)).until(() -> clips.findById(clipId).orElseThrow().getStatus() == ClipStatus.READY);
         }
         return service.publish(pack.getId());

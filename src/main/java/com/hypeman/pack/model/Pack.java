@@ -76,6 +76,18 @@ public class Pack {
         return pack;
     }
 
+    /** A free draft made by a signed-in user. Its "by …" name is saved when it's submitted. */
+    public static Pack ownedBy(UUID owner, String slug, String title, String description, boolean explicit) {
+        Pack pack = new Pack();
+        pack.ownerUserId = owner;
+        pack.slug = slug;
+        pack.title = title;
+        pack.description = description;
+        pack.isFree = true;
+        pack.isExplicit = explicit;
+        return pack;
+    }
+
     /** Sells the pack as this App Store product. */
     public Pack sellAs(String productId) {
         this.productId = productId;

@@ -31,6 +31,8 @@ import com.hypeman.pack.model.Pack;
 import com.hypeman.pack.model.PackStatus;
 import com.hypeman.pack.repository.ClipRepository;
 import com.hypeman.pack.repository.PackRepository;
+import com.hypeman.user.repository.UserRepository;
+import com.hypeman.user.model.User;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -43,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -59,13 +62,19 @@ class PackServiceTests {
     private static final long SIZE = 4_200_000;
 
     /** The admin acts on default packs, which have no creator. */
-    private static final UUID ADMIN = null;
+    private static final UUID ADMIN = Pack.HYPEMAN;
 
     @Autowired
     PackService service;
 
     @Autowired
     PackRepository packs;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Autowired
     ClipRepository clips;
@@ -206,7 +215,7 @@ class PackServiceTests {
         service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "New line.", "video/mp4", SIZE);
 
         assertThat(clips.findById(first.clipId()).orElseThrow().getSourceKey()).as("same format, new key").isNotEqualTo(oldKey);
-        assertFailsWith("UPLOAD_NOT_FOUND", () -> service.completeClipUpload(first.clipId()));
+        assertFailsWith("UPLOAD_NOT_FOUND", () -> service.completeClipUpload(first.clipId(), ADMIN));
         assertThat(clips.findById(first.clipId()).orElseThrow().getStatus()).isEqualTo(ClipStatus.UPLOADING);
     }
 
@@ -228,12 +237,55 @@ class PackServiceTests {
     }
 
     @Test
-    void aCreatorCannotUploadToADefaultPack() {
-        Pack pack = draft();
+    void someoneElsesPackLooksLikeNoPackAtAll() {
+        Pack hypemans = draft();
+        UUID stranger = users.save(new User()).getId();
+        Pack theirs = service.createPack(users.save(new User()).getId(), "Theirs " + word(), "Not yours", false);
+        UUID clipId = service.requestClipUpload(hypemans.getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE).clipId();
 
-        assertFailsWith("PACK_NOT_OWNED",
-                () -> service.requestClipUpload(pack.getId(), UUID.randomUUID(), ClipRole.START, "Mine now.", "video/mp4", SIZE));
-        assertThat(clips.findByPackIdOrderByRole(pack.getId())).isEmpty();
+        for (Pack pack : new Pack[] {hypemans, theirs}) {
+            assertFailsWith("PACK_NOT_FOUND",
+                    () -> service.requestClipUpload(pack.getId(), stranger, ClipRole.START, "Mine now.", "video/mp4", SIZE));
+            assertFailsWith("PACK_NOT_FOUND", () -> service.editPack(pack.getId(), stranger, "Mine", "Mine", false));
+        }
+        assertFailsWith("PACK_NOT_FOUND", () -> service.completeClipUpload(clipId, stranger));
+        assertFailsWith("PACK_NOT_FOUND", () -> service.editCaption(clipId, stranger, "Mine now."));
+        assertFailsWith("PACK_NOT_FOUND", () -> service.requestClipUpload(theirs.getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE));
+        assertThat(clips.findByPackIdOrderByRole(theirs.getId())).isEmpty();
+    }
+
+    @Test
+    void aUsersPackIsTheirsAndFree() {
+        UUID owner = users.save(new User()).getId();
+
+        Pack pack = service.createPack(owner, "  Gym yells  ", " Loud ", true);
+
+        assertThat(pack.getOwnerUserId()).isEqualTo(owner);
+        assertThat(pack.getOwnerName()).as("set when it's submitted").isNull();
+        assertThat(pack.isFree()).isTrue();
+        assertThat(pack.getStatus()).isEqualTo(PackStatus.DRAFT);
+        assertThat(pack.getTitle()).isEqualTo("Gym yells");
+    }
+
+    @Test
+    void aUsersPackChangesOnlyAsADraftOrAfterARejection() {
+        UUID owner = users.save(new User()).getId();
+        Pack pack = service.createPack(owner, "Study " + word(), "Focus", false);
+        UUID clipId = service.requestClipUpload(pack.getId(), owner, ClipRole.START, "Read.", "video/mp4", SIZE).clipId();
+        service.completeClipUpload(clipId, owner);
+
+        for (PackStatus status : new PackStatus[] {PackStatus.IN_REVIEW, PackStatus.PUBLISHED, PackStatus.REMOVED}) {
+            setStatus(pack, status);
+            assertFailsWith("PACK_NOT_EDITABLE",
+                    () -> service.requestClipUpload(pack.getId(), owner, ClipRole.NAG, "Up.", "video/mp4", SIZE));
+            assertFailsWith("PACK_NOT_EDITABLE", () -> service.editPack(pack.getId(), owner, "Swapped", "Swapped", false));
+            assertFailsWith("PACK_NOT_EDITABLE", () -> service.editCaption(clipId, owner, "Swapped."));
+            assertFailsWith("PACK_NOT_EDITABLE", () -> service.completeClipUpload(clipId, owner));
+        }
+
+        setStatus(pack, PackStatus.REJECTED);
+        assertThat(service.editCaption(clipId, owner, "Read it.").getCaption()).isEqualTo("Read it.");
+        assertThat(service.requestClipUpload(pack.getId(), owner, ClipRole.NAG, "Up.", "video/mp4", SIZE)).isNotNull();
     }
 
     @Test
@@ -259,7 +311,7 @@ class PackServiceTests {
         assertThat(waiting.getPendingStatus()).isEqualTo(ClipStatus.UPLOADING);
         assertThat(waiting.getPendingSourceKey()).isNotEqualTo(before.getSourceKey());
 
-        service.completeClipUpload(clipId);
+        service.completeClipUpload(clipId, Pack.HYPEMAN);
         Clip swapped = waitUntilReplaced(clipId);
 
         assertThat(swapped.getPendingStatus()).isNull();
@@ -277,7 +329,7 @@ class PackServiceTests {
         when(transcoder.probe(any())).thenReturn(new Probe(16_200, true, true));
 
         UUID clipId = service.requestClipUpload(pack.getId(), ADMIN, ClipRole.START, "Go.", "video/mp4", SIZE).clipId();
-        service.completeClipUpload(clipId);
+        service.completeClipUpload(clipId, Pack.HYPEMAN);
         Clip after = waitUntilReplaced(clipId);
 
         assertThat(after.getPendingStatus()).isEqualTo(ClipStatus.FAILED);
@@ -291,7 +343,7 @@ class PackServiceTests {
     void editingALivePacksDetailsMovesItsVersionOn() {
         Pack pack = publishedPack();
 
-        Pack edited = service.editPack(pack.getId(), "  Coach Pro  ", " Louder ", true);
+        Pack edited = service.editPack(pack.getId(), Pack.HYPEMAN, "  Coach Pro  ", " Louder ", true);
 
         assertThat(edited.getTitle()).isEqualTo("Coach Pro");
         assertThat(edited.getDescription()).isEqualTo("Louder");
@@ -306,12 +358,12 @@ class PackServiceTests {
         Pack pack = publishedPack();
         Clip clip = clips.findByPackIdAndRole(pack.getId(), ClipRole.CONGRATS).orElseThrow();
 
-        service.editCaption(clip.getId(), "  That's it!  ");
+        service.editCaption(clip.getId(), Pack.HYPEMAN, "  That's it!  ");
 
         assertThat(clips.findById(clip.getId()).orElseThrow().getCaption()).isEqualTo("That's it!");
         assertThat(packs.findById(pack.getId()).orElseThrow().getContentVersion()).isEqualTo(pack.getContentVersion() + 1);
-        assertFailsWith("VALIDATION_FAILED", () -> service.editCaption(clip.getId(), " "));
-        assertFailsWith("VALIDATION_FAILED", () -> service.editCaption(clip.getId(), "x".repeat(121)));
+        assertFailsWith("VALIDATION_FAILED", () -> service.editCaption(clip.getId(), Pack.HYPEMAN, " "));
+        assertFailsWith("VALIDATION_FAILED", () -> service.editCaption(clip.getId(), Pack.HYPEMAN, "x".repeat(121)));
     }
 
     @Test
@@ -319,17 +371,17 @@ class PackServiceTests {
         Pack pack = service.remove(publishedPack().getId());
         Clip clip = clips.findByPackIdAndRole(pack.getId(), ClipRole.START).orElseThrow();
 
-        assertFailsWith("PACK_NOT_EDITABLE", () -> service.editPack(pack.getId(), "New", "New", false));
-        assertFailsWith("PACK_NOT_EDITABLE", () -> service.editCaption(clip.getId(), "New"));
+        assertFailsWith("PACK_NOT_EDITABLE", () -> service.editPack(pack.getId(), Pack.HYPEMAN, "New", "New", false));
+        assertFailsWith("PACK_NOT_EDITABLE", () -> service.editCaption(clip.getId(), Pack.HYPEMAN, "New"));
     }
 
     @Test
     void editedDetailsAreChecked() {
         Pack pack = draft();
 
-        assertFailsWith("VALIDATION_FAILED", () -> service.editPack(pack.getId(), " ", "Fine", false));
-        assertFailsWith("VALIDATION_FAILED", () -> service.editPack(pack.getId(), "x".repeat(61), "Fine", false));
-        assertFailsWith("PACK_NOT_FOUND", () -> service.editPack(UUID.randomUUID(), "Fine", "Fine", false));
+        assertFailsWith("VALIDATION_FAILED", () -> service.editPack(pack.getId(), Pack.HYPEMAN, " ", "Fine", false));
+        assertFailsWith("VALIDATION_FAILED", () -> service.editPack(pack.getId(), Pack.HYPEMAN, "x".repeat(61), "Fine", false));
+        assertFailsWith("PACK_NOT_FOUND", () -> service.editPack(UUID.randomUUID(), Pack.HYPEMAN, "Fine", "Fine", false));
     }
 
     @Test
@@ -356,7 +408,7 @@ class PackServiceTests {
         String attempt = sourceKey.substring(sourceKey.lastIndexOf("source-") + "source-".length(), sourceKey.lastIndexOf('.'));
         String folder = "packs/" + pack.getId() + "/congrats/";
 
-        assertThat(service.completeClipUpload(clipId).getStatus()).isEqualTo(ClipStatus.PROCESSING);
+        assertThat(service.completeClipUpload(clipId, Pack.HYPEMAN).getStatus()).isEqualTo(ClipStatus.PROCESSING);
         Clip clip = waitUntilProcessed(clipId);
 
         assertThat(clip.getStatus()).isEqualTo(ClipStatus.READY);
@@ -478,7 +530,7 @@ class PackServiceTests {
 
         UUID clipId = service.requestClipUpload(pack.getId(), ADMIN, ClipRole.REMINDER, "x", "video/mp4", SIZE, null, edits).clipId();
         assertThat(clips.findById(clipId).orElseThrow().getEdits()).as("the live clip keeps its own until the swap").isNull();
-        service.completeClipUpload(clipId);
+        service.completeClipUpload(clipId, Pack.HYPEMAN);
 
         assertThat(waitUntilReplaced(clipId).getEdits()).isEqualTo(edits);
     }
@@ -515,7 +567,7 @@ class PackServiceTests {
     void completingAReadyClipAgainChangesNothing() {
         Clip ready = processedClip();
 
-        Clip again = service.completeClipUpload(ready.getId());
+        Clip again = service.completeClipUpload(ready.getId(), ADMIN);
 
         assertThat(again.getStatus()).isEqualTo(ClipStatus.READY);
         assertThat(again.getVideoKey()).isEqualTo(ready.getVideoKey());
@@ -542,13 +594,13 @@ class PackServiceTests {
         UUID clipId = service.requestClipUpload(pack.getId(), ADMIN, ClipRole.REMINDER, "Time.", "video/mp4", SIZE).clipId();
         when(media.sizeOf(anyString())).thenReturn(-1L);
 
-        assertFailsWith("UPLOAD_NOT_FOUND", () -> service.completeClipUpload(clipId));
+        assertFailsWith("UPLOAD_NOT_FOUND", () -> service.completeClipUpload(clipId, Pack.HYPEMAN));
         assertThat(clips.findById(clipId).orElseThrow().getStatus()).isEqualTo(ClipStatus.UPLOADING);
     }
 
     @Test
     void finishingAnUnknownClipFails() {
-        assertFailsWith("CLIP_NOT_FOUND", () -> service.completeClipUpload(UUID.randomUUID()));
+        assertFailsWith("CLIP_NOT_FOUND", () -> service.completeClipUpload(UUID.randomUUID(), ADMIN));
     }
 
     @Test
@@ -636,6 +688,10 @@ class PackServiceTests {
         assertFailsWith("PACK_NOT_EDITABLE", () -> service.publish(pulled.getId()));
     }
 
+    private void setStatus(Pack pack, PackStatus status) {
+        jdbc.update("UPDATE packs SET status = ? WHERE id = ?", status.name(), pack.getId());
+    }
+
     private Pack draft() {
         return service.createDefaultPack("Coach " + word(), "Yells at you", false);
     }
@@ -664,7 +720,7 @@ class PackServiceTests {
     }
 
     private Clip completeAndWait(UUID clipId) {
-        service.completeClipUpload(clipId);
+        service.completeClipUpload(clipId, Pack.HYPEMAN);
         return waitUntilProcessed(clipId);
     }
 

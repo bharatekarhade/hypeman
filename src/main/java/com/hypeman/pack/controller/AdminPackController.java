@@ -81,7 +81,7 @@ class AdminPackController {
      */
     @PostMapping("/packs/{packId}/clips")
     ClipUpload requestUpload(@PathVariable UUID packId, @Valid @RequestBody ClipUploadRequest body) {
-        ClipUpload upload = packs.requestClipUpload(packId, null, body.role(), body.caption(), body.contentType(), body.sizeBytes(),
+        ClipUpload upload = packs.requestClipUpload(packId, Pack.HYPEMAN, body.role(), body.caption(), body.contentType(), body.sizeBytes(),
                 body.trim(), body.edits());
         audit.record("clip.upload", "pack:" + packId, body.role().name());
         return upload;
@@ -90,7 +90,7 @@ class AdminPackController {
     /** Step two, once the PUT to S3 has finished. */
     @PostMapping("/clips/{clipId}/complete")
     AdminClipView completeUpload(@PathVariable UUID clipId) {
-        Clip clip = packs.completeClipUpload(clipId);
+        Clip clip = packs.completeClipUpload(clipId, Pack.HYPEMAN);
         audit.record("clip.complete", "clip:" + clipId, null);
         return AdminClipView.of(clip, packs.links(clip));
     }
@@ -98,7 +98,7 @@ class AdminPackController {
     /** New details for a draft or live pack; phones that installed a live one pick them up. */
     @PatchMapping("/packs/{packId}")
     AdminPackView editPack(@PathVariable UUID packId, @Valid @RequestBody EditPackRequest body) {
-        packs.editPack(packId, body.title(), body.description(), body.isExplicit());
+        packs.editPack(packId, Pack.HYPEMAN, body.title(), body.description(), body.isExplicit());
         audit.record("pack.edit", "pack:" + packId, body.title());
         return AdminPackView.of(packs.pack(packId), packs::links);
     }
@@ -106,7 +106,7 @@ class AdminPackController {
     /** A clip's spoken line. A new video goes through the upload steps instead. */
     @PatchMapping("/clips/{clipId}")
     AdminClipView editClip(@PathVariable UUID clipId, @Valid @RequestBody EditClipRequest body) {
-        Clip clip = packs.editCaption(clipId, body.caption());
+        Clip clip = packs.editCaption(clipId, Pack.HYPEMAN, body.caption());
         audit.record("clip.edit", "clip:" + clipId, null);
         return AdminClipView.of(clip, packs.links(clip));
     }

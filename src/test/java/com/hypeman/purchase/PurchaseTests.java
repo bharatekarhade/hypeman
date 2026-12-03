@@ -537,8 +537,8 @@ class PurchaseTests {
         String word = word();
         Pack pack = packs.createDefaultPack("Paid " + word, "Costs money", false, "com.hypeman.pack.test" + word);
         for (ClipRole role : ClipRole.values()) {
-            UUID clipId = packs.requestClipUpload(pack.getId(), null, role, "Line for " + role, "video/mp4", 4_200_000).clipId();
-            packs.completeClipUpload(clipId);
+            UUID clipId = packs.requestClipUpload(pack.getId(), Pack.HYPEMAN, role, "Line for " + role, "video/mp4", 4_200_000).clipId();
+            packs.completeClipUpload(clipId, Pack.HYPEMAN);
             await().atMost(Duration.ofSeconds(10)).until(() -> clips.findById(clipId).orElseThrow().getStatus() == ClipStatus.READY);
         }
         return packs.publish(pack.getId());

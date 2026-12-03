@@ -94,34 +94,40 @@ public class PackService {
         return packRepository.save(productId == null ? pack : pack.sellAs(productId));
     }
 
-    /**
-     * @param creatorId who is uploading; null means the admin, who may only upload to default packs (they have no
-     *                  creator)
-     */
+    /** A free draft for a signed-in user, who owns it from now on. Packs anyone makes are free (community packs). */
     @Transactional
-    public ClipUpload requestClipUpload(UUID packId, UUID creatorId, ClipRole role, String caption, String contentType, long sizeBytes) {
-        return requestClipUpload(packId, creatorId, role, caption, contentType, sizeBytes, null);
+    public Pack createPack(UUID owner, String title, String description, boolean isExplicit) {
+        Objects.requireNonNull(owner, "owner");
+        if (title == null || title.isBlank() || title.trim().length() > MAX_TITLE_LENGTH) {
+            throw new ApplicationException("VALIDATION_FAILED", "The title must not be blank or over 60 characters.");
+        }
+        if (description == null || description.trim().length() > 500) {
+            throw new ApplicationException("VALIDATION_FAILED", "The description must not be missing or over 500 characters.");
+        }
+        String trimmed = title.trim();
+        return packRepository.save(Pack.ownedBy(owner, uniqueSlug(trimmed), trimmed, description.trim(), isExplicit));
+    }
+
+    /** @param actingAs the pack's owner: Pack.HYPEMAN for the admin page, else the signed-in user */
+    @Transactional
+    public ClipUpload requestClipUpload(UUID packId, UUID actingAs, ClipRole role, String caption, String contentType, long sizeBytes) {
+        return requestClipUpload(packId, actingAs, role, caption, contentType, sizeBytes, null);
     }
 
     /** @param trim the part of the video to keep, or null for all of it */
     @Transactional
-    public ClipUpload requestClipUpload(UUID packId, UUID creatorId, ClipRole role, String caption, String contentType, long sizeBytes,
+    public ClipUpload requestClipUpload(UUID packId, UUID actingAs, ClipRole role, String caption, String contentType, long sizeBytes,
                                         ClipTrim trim) {
-        return requestClipUpload(packId, creatorId, role, caption, contentType, sizeBytes, trim, null);
+        return requestClipUpload(packId, actingAs, role, caption, contentType, sizeBytes, trim, null);
     }
 
     /** @param edits crop, rotation, mirroring, the still and a volume boost for processing to apply; null for none */
     @Transactional
-    public ClipUpload requestClipUpload(UUID packId, UUID creatorId, ClipRole role, String caption, String contentType, long sizeBytes,
+    public ClipUpload requestClipUpload(UUID packId, UUID actingAs, ClipRole role, String caption, String contentType, long sizeBytes,
                                         ClipTrim trim, VideoEdits edits) {
-        Pack pack = findPack(packId);
-        if (!Objects.equals(creatorId, pack.getCreatorId())) {
-            throw new ApplicationException("PACK_NOT_OWNED", "You don't have permission to upload clips for this pack.");
-        }
+        Pack pack = changeablePack(packId, actingAs);
+        // Only Hypeman's packs change while live (decision 12); anyone else's never gets this far once it's live.
         boolean live = pack.getStatus() == PackStatus.PUBLISHED;
-        if (!live && pack.getStatus() != PackStatus.DRAFT && pack.getStatus() != PackStatus.IN_REVIEW) {
-            throw new ApplicationException("PACK_NOT_EDITABLE", "A pulled pack can't take new clips.");
-        }
         if (caption == null || caption.isBlank() || caption.trim().length() > MAX_CAPTION_LENGTH) {
             throw new ApplicationException("VALIDATION_FAILED", "The caption must not be blank or over 120 characters.");
         }
@@ -162,9 +168,10 @@ public class PackService {
      * again changes nothing while processing runs or once it's READY, and retries a FAILED clip or a stuck one.
      */
     @Transactional
-    public Clip completeClipUpload(UUID clipId) {
+    public Clip completeClipUpload(UUID clipId, UUID actingAs) {
         Clip clip = clipRepository.findById(clipId)
                 .orElseThrow(() -> new ApplicationException("CLIP_NOT_FOUND", "That clip doesn't exist."));
+        changeablePack(clip.getPackId(), actingAs);
         if (clip.getPendingSourceKey() != null) {
             return completeReplacement(clip);
         }
@@ -201,8 +208,8 @@ public class PackService {
      * App Store product and slug can't change.
      */
     @Transactional
-    public Pack editPack(UUID packId, String title, String description, boolean isExplicit) {
-        Pack pack = editablePack(packId);
+    public Pack editPack(UUID packId, UUID actingAs, String title, String description, boolean isExplicit) {
+        Pack pack = changeablePack(packId, actingAs);
         if (title == null || title.isBlank() || title.trim().length() > MAX_TITLE_LENGTH) {
             throw new ApplicationException("VALIDATION_FAILED", "The title must not be blank or over 60 characters.");
         }
@@ -214,10 +221,10 @@ public class PackService {
 
     /** A clip's spoken line, changed on its own: on a live pack, phones pick it up with the next version. */
     @Transactional
-    public Clip editCaption(UUID clipId, String caption) {
+    public Clip editCaption(UUID clipId, UUID actingAs, String caption) {
         Clip clip = clipRepository.findById(clipId)
                 .orElseThrow(() -> new ApplicationException("CLIP_NOT_FOUND", "That clip doesn't exist."));
-        Pack pack = editablePack(clip.getPackId());
+        Pack pack = changeablePack(clip.getPackId(), actingAs);
         if (caption == null || caption.isBlank() || caption.trim().length() > MAX_CAPTION_LENGTH) {
             throw new ApplicationException("VALIDATION_FAILED", "The caption must not be blank or over 120 characters.");
         }
@@ -226,11 +233,34 @@ public class PackService {
         return clip;
     }
 
-    /** A pack that can still change: a draft, one in review, or a live one. A pulled pack is frozen for its buyers. */
-    private Pack editablePack(UUID packId) {
+    /**
+     * The pack, if it's {@code actingAs}'s own. Anyone else's looks like a pack that doesn't exist, so ids don't leak.
+     *
+     * @param actingAs Pack.HYPEMAN for the admin page, else the signed-in user; never null
+     */
+    private Pack ownPack(UUID packId, UUID actingAs) {
+        Objects.requireNonNull(actingAs, "actingAs");
         Pack pack = findPack(packId);
-        if (pack.getStatus() == PackStatus.REMOVED || pack.getStatus() == PackStatus.REJECTED) {
-            throw new ApplicationException("PACK_NOT_EDITABLE", "A pulled pack can't be changed.");
+        if (!actingAs.equals(pack.getOwnerUserId())) {
+            throw new ApplicationException("PACK_NOT_FOUND", "That pack doesn't exist.");
+        }
+        return pack;
+    }
+
+    /**
+     * The owner's pack, if it may change now. Hypeman's: while a draft, in review or live (decision 12). Anyone
+     * else's: only while a draft or rejected, so what was reviewed is what stays in review and goes live.
+     */
+    private Pack changeablePack(UUID packId, UUID actingAs) {
+        Pack pack = ownPack(packId, actingAs);
+        PackStatus status = pack.getStatus();
+        if (Pack.HYPEMAN.equals(actingAs)) {
+            if (status != PackStatus.DRAFT && status != PackStatus.IN_REVIEW && status != PackStatus.PUBLISHED) {
+                throw new ApplicationException("PACK_NOT_EDITABLE", "A pulled pack can't be changed.");
+            }
+        } else if (status != PackStatus.DRAFT && status != PackStatus.REJECTED) {
+            throw new ApplicationException("PACK_NOT_EDITABLE",
+                    "A pack in review or in the store can't change. Remove it and submit a new one.");
         }
         return pack;
     }
