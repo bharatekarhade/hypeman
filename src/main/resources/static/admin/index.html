@@ -40,6 +40,30 @@ header { display: flex; align-items: center; gap: 12px; min-height: 80px; paddin
 .brand { font-family: var(--display); font-size: 28px; line-height: 1; text-transform: uppercase; }
 .badge { padding: 3px 8px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; letter-spacing: .12em; }
 header .spacer { flex: 1; }
+/* Packs, Review and Reports; the counts show what's waiting. */
+.tabs { display: flex; gap: 4px; margin-left: 12px; }
+.tabs a { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 8px; color: var(--muted); font-weight: 700; text-decoration: none; }
+.tabs a:hover { color: var(--ink); }
+.tabs a.on { color: var(--ink); background: var(--surface); }
+.count { min-width: 20px; padding: 1px 7px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 12px; text-align: center; }
+.filter { display: flex; gap: 6px; }
+.filter button { min-height: 36px; padding: 0 12px; }
+.filter button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.review-list { display: flex; flex-direction: column; gap: 16px; }
+.review-card { display: flex; flex-direction: column; gap: 14px; }
+.review-card h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 28px; text-transform: uppercase; }
+.review-card .meta { display: flex; flex-wrap: wrap; gap: 8px 14px; color: var(--muted); font-size: 14px; }
+.review-card .by { color: var(--ink); font-weight: 700; }
+.mini-clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.mini-clip { display: flex; flex-direction: column; gap: 6px; }
+.mini-clip .role { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--muted); }
+.mini-clip .clip-preview { height: 260px; }
+.decide { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.decide a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); font-weight: 700; text-decoration: none; color: var(--ink); }
+.reason-form { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 560px; padding: 14px; border-radius: 12px; background: var(--ground); border: 1px solid var(--line); }
+.reason-form select { height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--field-line); background: var(--ground); }
+.report-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.chip.HIDDEN { border-color: var(--bad); color: var(--bad); }
 
 main { max-width: 1180px; margin: 0 auto; padding: 32px; display: flex; flex-direction: column; gap: 20px; }
 h1 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 44px; line-height: 1; text-transform: uppercase; }
@@ -207,7 +231,9 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 form.card { display: flex; flex-direction: column; gap: 12px; }
 
 @media (max-width: 640px) {
-    header { min-height: 68px; padding: 0 16px; }
+    header { min-height: 68px; padding: 0 16px; flex-wrap: wrap; }
+    /* The tabs get a row of their own under the brand, so nothing runs off the side. */
+    .tabs { order: 3; width: 100%; margin: 0 0 10px; }
     main { padding: 20px 16px; }
 }
 </style>
@@ -217,6 +243,11 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
 <header>
     <span class="brand">Hypeman</span>
     <span class="badge">ADMIN</span>
+    <nav id="tabs" class="tabs" aria-label="Sections" hidden>
+        <a href="#" data-tab="packs">Packs</a>
+        <a href="#review" data-tab="review">Review <span id="review-count" class="count" hidden></span></a>
+        <a href="#reports" data-tab="reports">Reports <span id="reports-count" class="count" hidden></span></a>
+    </nav>
     <span class="spacer"></span>
     <button id="sign-out" class="quiet" type="button" hidden>Sign out</button>
 </header>
@@ -237,6 +268,11 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
         <div class="title-row">
             <h1>Packs</h1>
             <div class="actions">
+                <div class="filter" role="group" aria-label="Which packs">
+                    <button class="quiet on" type="button" data-filter="all" aria-pressed="true">All</button>
+                    <button class="quiet" type="button" data-filter="featured" aria-pressed="false">Featured</button>
+                    <button class="quiet" type="button" data-filter="community" aria-pressed="false">Community</button>
+                </div>
                 <button id="refresh" class="quiet" type="button">Refresh</button>
                 <a class="primary" href="#new">+ New pack</a>
             </div>
@@ -247,6 +283,7 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
                     <thead>
                         <tr>
                             <th scope="col">Title</th>
+                            <th scope="col">By</th>
                             <th scope="col">Status</th>
                             <th scope="col">Clips ready</th>
                             <th scope="col">Type</th>
@@ -259,6 +296,24 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
             </div>
             <p id="no-packs" class="muted" hidden>No packs yet.</p>
         </div>
+    </section>
+
+    <section id="review-screen" hidden>
+        <div class="title-row">
+            <h1>Review</h1>
+            <span class="muted">Packs people submitted, oldest first. Watch all four clips before deciding.</span>
+        </div>
+        <div id="review-list" class="review-list"></div>
+        <p id="review-empty" class="muted" hidden>Nothing waiting for review.</p>
+    </section>
+
+    <section id="reports-screen" hidden>
+        <div class="title-row">
+            <h1>Reports</h1>
+            <span class="muted">Open reports by pack. Three from different signed-in people hide a community pack until you decide.</span>
+        </div>
+        <div id="report-list" class="review-list"></div>
+        <p id="reports-empty" class="muted" hidden>No open reports.</p>
     </section>
 
     <section id="new-screen" hidden>
@@ -325,6 +380,9 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
                 <span id="publish-note" class="muted"></span>
             </div>
             <p id="paid-reminder" class="muted" hidden></p>
+            <div id="community-row" class="publish" hidden>
+                <span id="community-note" class="muted"></span>
+            </div>
             <div id="pull-row" class="publish" hidden>
                 <button id="pull" class="quiet danger" type="button">Pull from store</button>
                 <span id="pull-note" class="muted"></span>
@@ -423,12 +481,40 @@ const screens = {
     packs: document.getElementById('packs-screen'),
     new: document.getElementById('new-screen'),
     pack: document.getElementById('pack-screen'),
+    review: document.getElementById('review-screen'),
+    reports: document.getElementById('reports-screen'),
 };
 const signOutButton = document.getElementById('sign-out');
+const tabs = document.getElementById('tabs');
 
 function show(name) {
     for (const [key, element] of Object.entries(screens)) element.hidden = key !== name;
     signOutButton.hidden = name === 'token';
+    tabs.hidden = name === 'token';
+    const tab = name === 'review' || name === 'reports' ? name : 'packs';
+    for (const link of tabs.querySelectorAll('a')) {
+        const on = link.dataset.tab === tab;
+        link.classList.toggle('on', on);
+        if (on) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+    }
+}
+
+/** The counts on the Review and Reports tabs: what's waiting for you. */
+async function refreshCounts() {
+    try {
+        const [queue, reports] = await Promise.all([api.call('GET', '/review'), api.call('GET', '/reports')]);
+        showCount('review-count', queue.length);
+        showCount('reports-count', reports.length);
+    } catch {
+        // The counts are a convenience; the screens show any error themselves.
+    }
+}
+
+function showCount(id, count) {
+    const badge = document.getElementById(id);
+    badge.textContent = String(count);
+    badge.hidden = count === 0;
 }
 
 // ---- token screen ----
@@ -500,6 +586,7 @@ function packRow(pack, stats) {
     link.textContent = pack.title;
     title.append(link);
     row.append(title);
+    row.append(cell(pack.featured ? 'Hypeman' : pack.ownerName ?? '—', pack.featured ? 'muted' : ''));
     row.addEventListener('click', event => {
         if (event.target !== link) location.hash = link.hash;
     });
@@ -519,10 +606,29 @@ function packRow(pack, stats) {
     return row;
 }
 
+/** All packs, Hypeman's own (Featured), or everyone else's (Community). */
+let packFilter = 'all';
+let listedPacks = [];
+let listedDownloads = [];
+
 function renderPacks(packs, downloads) {
+    listedPacks = packs;
+    listedDownloads = downloads;
     const statsByPack = new Map(downloads.map(stats => [stats.packId, stats]));
-    packRows.replaceChildren(...packs.map(pack => packRow(pack, statsByPack.get(pack.id))));
-    noPacks.hidden = packs.length > 0;
+    const shown = packs.filter(pack => packFilter === 'all' || (packFilter === 'featured') === pack.featured);
+    packRows.replaceChildren(...shown.map(pack => packRow(pack, statsByPack.get(pack.id))));
+    noPacks.hidden = shown.length > 0;
+}
+
+for (const button of document.querySelectorAll('[data-filter]')) {
+    button.addEventListener('click', () => {
+        packFilter = button.dataset.filter;
+        for (const other of document.querySelectorAll('[data-filter]')) {
+            other.classList.toggle('on', other === button);
+            other.setAttribute('aria-pressed', String(other === button));
+        }
+        renderPacks(listedPacks, listedDownloads);
+    });
 }
 
 /** Shows the packs screen; a token the server turns away lands back on the token screen. */
@@ -1500,10 +1606,11 @@ function fillPreview(parts, clip) {
     const key = clip?.videoUrl ? new URL(clip.videoUrl).pathname : null;
     if (key === parts.previewKey) return;
     parts.previewKey = key;
-    if (!key) {
-        parts.preview.replaceChildren();
-        return;
-    }
+    parts.preview.replaceChildren(...(key ? [clipPreview(clip)] : []));
+}
+
+/** A processed clip's still with a play button; clicking it plays the clip as people get it. */
+function clipPreview(clip) {
     const button = element('button', 'clip-preview');
     button.type = 'button';
     button.setAttribute('aria-label', `Play the ${clip.role} clip`);
@@ -1524,7 +1631,7 @@ function fillPreview(parts, clip) {
         box.append(video);
         button.replaceWith(box);
     }, { once: true });
-    parts.preview.replaceChildren(button);
+    return button;
 }
 
 /** Shows a clip's state in its card, leaving the upload form (and anything typed in it) alone. */
@@ -1557,12 +1664,13 @@ function fillPackHead(pack) {
     status.className = 'chip ' + pack.status;
     status.textContent = STATUS_LABELS[pack.status] ?? pack.status;
     const meta = [pack.isFree ? 'Free' : `Paid · ${pack.productId}`];
+    if (!pack.featured) meta.unshift(`Community · by ${pack.ownerName ?? 'someone who hasn’t submitted it yet'}`);
     if (pack.isExplicit) meta.push('Explicit language');
     document.getElementById('pack-meta').textContent = meta.join(' · ');
     document.getElementById('pack-description').textContent = pack.description;
 
     const ready = readyRoles(pack);
-    document.getElementById('publish-row').hidden = pack.status !== 'DRAFT';
+    document.getElementById('publish-row').hidden = pack.status !== 'DRAFT' || !pack.featured;
     document.getElementById('publish').disabled = !canPublish(pack);
     document.getElementById('publish-note').textContent = ready === ROLES.length
         ? 'All four clips are ready.'
@@ -1570,13 +1678,14 @@ function fillPackHead(pack) {
     const reminder = document.getElementById('paid-reminder');
     reminder.hidden = pack.status !== 'DRAFT' || pack.isFree;
     reminder.textContent = pack.isFree ? '' : appStoreReminder(pack);
-    document.getElementById('details-row').hidden = !['DRAFT', 'IN_REVIEW', 'PUBLISHED'].includes(pack.status)
+    document.getElementById('details-row').hidden = !pack.featured || !['DRAFT', 'IN_REVIEW', 'PUBLISHED'].includes(pack.status)
         || !document.getElementById('details-form').hidden;
     document.getElementById('details-note').textContent = pack.status === 'PUBLISHED'
         ? 'Changes go live straight away; phones that have the pack download it again.'
         : '';
-    document.getElementById('pull-row').hidden = pack.status !== 'PUBLISHED';
+    document.getElementById('pull-row').hidden = pack.status !== 'PUBLISHED' || !pack.featured;
     document.getElementById('pull-note').textContent = pullConsequence(pack);
+    fillCommunityRow(pack);
     shownPack = pack;
 }
 
@@ -1694,7 +1803,8 @@ function clipsByRole(pack) {
 function renderPack(pack) {
     fillPackHead(pack);
     const byRole = clipsByRole(pack);
-    const mode = pack.status === 'DRAFT' ? 'draft' : pack.status === 'PUBLISHED' ? 'live' : null;
+    // Only Hypeman's packs change here; a community pack is its owner's, so it's watch-only.
+    const mode = !pack.featured ? null : pack.status === 'DRAFT' ? 'draft' : pack.status === 'PUBLISHED' ? 'live' : null;
     slotParts.clear();
     slotsElement.replaceChildren(...ROLES.map(role => slotCard(pack.id, role, byRole.get(role), mode)));
     document.getElementById('details-form').hidden = true;
@@ -1754,6 +1864,253 @@ async function openPack(id) {
     }
 }
 
+
+// ---- review and reports: community packs ----
+
+const REJECT_REASONS = [
+    'Someone else’s voice, or a clip from a film, show or song',
+    'Music in the background',
+    'Offensive or hateful',
+    'Pretends to be someone else',
+    'Clips don’t fit their moment, or they’re too quiet',
+    'Other',
+];
+const TAKEDOWN_REASONS = [
+    'Copyright: not theirs to use',
+    'Offensive or hateful',
+    'Pretends to be someone else',
+    'Child safety',
+    'Spam',
+    'Other',
+];
+/** Hypeman's own account, which owns the admin page's packs (V12). */
+const HYPEMAN = '00000000-0000-7000-8000-000000000001';
+const REPORT_REASONS = {
+    COPYRIGHT: 'Copyright', OFFENSIVE: 'Offensive', IMPERSONATION: 'Impersonation',
+    CHILD_SAFETY: 'Child safety', SPAM: 'Spam', OTHER: 'Other',
+};
+
+/**
+ * A reason picked from a list, with optional detail, and for a takedown whether it's a strike. onSubmit gets the
+ * reason as one line ("Music in the background: from 0:03") and resolves when done, or throws to show the problem.
+ */
+function reasonForm({ choices, confirmLabel, strike, onSubmit, onCancel }) {
+    const form = element('form', 'reason-form');
+    form.noValidate = true;
+    const select = element('select');
+    select.setAttribute('aria-label', 'Reason');
+    for (const choice of choices) select.append(new Option(choice, choice));
+    const detail = element('textarea');
+    detail.rows = 2;
+    detail.maxLength = 300;
+    detail.placeholder = 'Detail the owner will see (optional)';
+    detail.setAttribute('aria-label', 'Detail');
+    const strikeBox = element('input');
+    strikeBox.type = 'checkbox';
+    const strikeLabel = element('label', 'check');
+    strikeLabel.append(strikeBox, document.createTextNode(' Add a strike (three stop them making packs)'));
+    const problem = element('span', 'problem bad');
+    problem.setAttribute('role', 'alert');
+    const submit = element('button', 'primary', confirmLabel);
+    submit.type = 'submit';
+    const cancel = element('button', 'quiet', 'Cancel');
+    cancel.type = 'button';
+    cancel.addEventListener('click', onCancel);
+    const actions = element('div', 'actions');
+    actions.append(submit, cancel);
+    form.append(select, detail);
+    if (strike) form.append(strikeLabel);
+    form.append(problem, actions);
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const reason = select.value === 'Other' && !detail.value.trim()
+            ? null
+            : [select.value, detail.value.trim()].filter(Boolean).join(': ');
+        if (!reason) {
+            problem.textContent = 'Say what it is: write a detail for “Other”.';
+            return;
+        }
+        submit.disabled = true;
+        try {
+            await onSubmit(reason, strikeBox.checked);
+        } catch (error) {
+            problem.textContent = error.message;
+        } finally {
+            submit.disabled = false;
+        }
+    });
+    return form;
+}
+
+function when(instant) {
+    return instant ? new Date(instant).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+}
+
+/** A submitted pack, with its four clips to watch, and Approve or Reject. */
+function reviewCard(pack) {
+    const card = element('article', 'card review-card');
+    const meta = element('div', 'meta');
+    meta.append(element('span', 'by', `by ${pack.ownerName ?? '?'}`), element('span', '', `Submitted ${when(pack.submittedAt)}`));
+    if (pack.isExplicit) meta.append(element('span', '', 'Explicit language'));
+    const clips = element('div', 'mini-clips');
+    const byRole = clipsByRole(pack);
+    for (const role of ROLES) {
+        const clip = byRole.get(role);
+        const mini = element('div', 'mini-clip');
+        mini.append(element('span', 'role', role), clip?.videoUrl ? clipPreview(clip) : element('span', 'muted', 'Not ready'),
+            element('span', 'caption', clip?.caption ? `“${clip.caption}”` : ''));
+        clips.append(mini);
+    }
+    const decide = element('div', 'decide');
+    const approve = element('button', 'primary', 'Approve');
+    approve.type = 'button';
+    const reject = element('button', 'quiet danger', 'Reject…');
+    reject.type = 'button';
+    decide.append(approve, reject);
+    approve.addEventListener('click', async () => {
+        if (!confirm(`Approve “${pack.title}”? It goes into the Community shelf straight away, as “by ${pack.ownerName}”.`)) return;
+        approve.disabled = true;
+        try {
+            await api.call('POST', `/packs/${encodeURIComponent(pack.id)}/approve`, { contentVersion: pack.contentVersion });
+            await openReview();
+        } catch (error) {
+            showError(error);
+            approve.disabled = false;
+            if (error.code === 'PACK_CHANGED') await openReview();
+        }
+    });
+    reject.addEventListener('click', () => {
+        const form = reasonForm({
+            choices: REJECT_REASONS,
+            confirmLabel: 'Reject',
+            strike: false,
+            onSubmit: async reason => {
+                await api.call('POST', `/packs/${encodeURIComponent(pack.id)}/reject`, { reason });
+                await openReview();
+            },
+            onCancel: () => form.replaceWith(decide),
+        });
+        decide.replaceWith(form);
+    });
+    const title = element('h2');
+    const link = element('a', '', pack.title);
+    link.href = '#pack/' + encodeURIComponent(pack.id);
+    title.append(link);
+    card.append(title, meta, element('p', 'description', pack.description), clips, decide);
+    return card;
+}
+
+async function openReview() {
+    try {
+        const queue = await api.call('GET', '/review');
+        document.getElementById('review-list').replaceChildren(...queue.map(reviewCard));
+        document.getElementById('review-empty').hidden = queue.length > 0;
+        showCount('review-count', queue.length);
+        show('review');
+    } catch (error) {
+        showError(error);
+    }
+}
+
+/** Take down…: a reason, and for someone else's pack whether it's a strike. Out of the store and off phones. */
+function takedownButton(pack, done) {
+    const button = element('button', 'quiet danger', 'Take down…');
+    button.type = 'button';
+    button.addEventListener('click', () => {
+        const form = reasonForm({
+            choices: TAKEDOWN_REASONS,
+            confirmLabel: 'Take down',
+            strike: !pack.featured,
+            onSubmit: async (reason, strike) => {
+                await api.call('POST', `/packs/${encodeURIComponent(pack.id)}/takedown`, { reason, strike });
+                await done();
+            },
+            onCancel: () => form.replaceWith(button),
+        });
+        button.replaceWith(form);
+    });
+    return button;
+}
+
+/** One pack's open reports, and what to do: watch it, dismiss them, or take it down. */
+function reportCard(entry) {
+    const card = element('article', 'card review-card');
+    const title = element('h2');
+    const link = element('a', '', entry.title);
+    link.href = '#pack/' + encodeURIComponent(entry.packId);
+    title.append(link);
+    const meta = element('div', 'meta');
+    const featured = entry.ownerUserId === HYPEMAN;
+    meta.append(element('span', 'by', featured ? 'Hypeman' : `by ${entry.ownerName ?? '?'}`));
+    const status = element('span', 'chip ' + entry.status, STATUS_LABELS[entry.status] ?? entry.status);
+    meta.append(status);
+    if (entry.hidden) meta.append(element('span', 'chip HIDDEN', 'Hidden from the store'));
+    const list = element('ul', 'report-list');
+    for (const report of entry.reports) {
+        const note = report.note ? ` — “${report.note}”` : '';
+        list.append(element('li', '',
+            `${REPORT_REASONS[report.reason] ?? report.reason}${note} · ${report.signedIn ? 'signed in' : 'signed out'} · ${when(report.createdAt)}`));
+    }
+    const actions = element('div', 'decide');
+    const watch = element('a', '', 'Watch the clips');
+    watch.href = link.href;
+    const dismiss = element('button', 'quiet', 'Dismiss reports');
+    dismiss.type = 'button';
+    dismiss.addEventListener('click', async () => {
+        if (!confirm(`Dismiss ${entry.reports.length} report(s) on “${entry.title}”?${entry.hidden ? ' It comes back to the store.' : ''}`)) return;
+        dismiss.disabled = true;
+        try {
+            await api.call('POST', `/packs/${encodeURIComponent(entry.packId)}/reports/dismiss`);
+            await openReports();
+        } catch (error) {
+            showError(error);
+            dismiss.disabled = false;
+        }
+    });
+    actions.append(dismiss, takedownButton({ id: entry.packId, featured }, openReports), watch);
+    card.append(title, meta, list, actions);
+    return card;
+}
+
+async function openReports() {
+    try {
+        const reports = await api.call('GET', '/reports');
+        document.getElementById('report-list').replaceChildren(...reports.map(reportCard));
+        document.getElementById('reports-empty').hidden = reports.length > 0;
+        showCount('reports-count', reports.length);
+        show('reports');
+    } catch (error) {
+        showError(error);
+    }
+}
+
+/** On a community pack's own page: where it stands, and Take down. Rebuilt only when that changes. */
+function fillCommunityRow(pack) {
+    const row = document.getElementById('community-row');
+    row.hidden = pack.featured;
+    if (pack.featured) return;
+    const key = `${pack.id}:${pack.status}:${pack.takenDownAt ?? ''}`;
+    if (row.dataset.key === key) return;
+    row.dataset.key = key;
+    const note = {
+        DRAFT: 'A draft its owner is still making. Only they can change it.',
+        IN_REVIEW: 'Waiting for review: decide in the Review tab.',
+        PUBLISHED: 'In the Community shelf. Only its owner can change it.',
+        REJECTED: `Rejected: ${pack.rejectionReason ?? ''}`,
+        REMOVED: pack.takenDownAt ? `Taken down: ${pack.takedownReason ?? ''}` : 'Removed by its owner; people who have it keep it.',
+    }[pack.status] ?? '';
+    const text = element('span', 'muted', note);
+    row.replaceChildren(text);
+    if (pack.status === 'IN_REVIEW') {
+        const go = element('a', 'primary', 'Review it');
+        go.href = '#review';
+        row.append(go);
+    }
+    if (!pack.takenDownAt && (pack.status === 'PUBLISHED' || pack.status === 'REMOVED' || pack.status === 'IN_REVIEW')) {
+        row.append(takedownButton(pack, () => refreshPack(pack.id)));
+    }
+}
+
 // ---- routing: #pack/<id> is one pack, anything else the list ----
 
 /** The id of the pack on screen, from the address, or null. */
@@ -1765,9 +2122,12 @@ async function route() {
     stopPolling();
     if (!api.token) return askForToken();
     clearError();
+    refreshCounts();
     const packId = openPackId();
     if (packId) await openPack(packId);
     else if (location.hash === '#new') openNewPack();
+    else if (location.hash === '#review') await openReview();
+    else if (location.hash === '#reports') await openReports();
     else await openPacks();
 }
 
