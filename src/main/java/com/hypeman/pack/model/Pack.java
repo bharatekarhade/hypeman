@@ -51,6 +51,21 @@ public class Pack {
     /** Goes up with every change a phone that installed the pack should pick up. */
     private int contentVersion = 1;
 
+    private Instant submittedAt;
+
+    /** The content version that was approved. */
+    private Integer reviewedVersion;
+
+    private String rejectionReason;
+
+    /** The community terms the owner accepted when submitting. */
+    private String termsVersion;
+
+    /** Taken down for cause: phones that have the pack delete it too. Null when the owner removed it themselves. */
+    private Instant takenDownAt;
+
+    private String takedownReason;
+
     @Column(insertable = false, updatable = false)
     private Instant createdAt;
 
@@ -106,6 +121,19 @@ public class Pack {
     /** Something phones should download again changed: details, a line or a clip. */
     public Pack contentChanged() {
         this.contentVersion++;
+        return this;
+    }
+
+    /**
+     * Into review, as submitted. The name shown as "by …" is fixed now and reviewed with the pack; the owner renaming
+     * their account later doesn't change it.
+     */
+    public Pack submit(String ownerName, String termsVersion, Instant at) {
+        this.ownerName = ownerName;
+        this.termsVersion = termsVersion;
+        this.submittedAt = at;
+        this.rejectionReason = null;
+        this.status = PackStatus.IN_REVIEW;
         return this;
     }
 
@@ -179,6 +207,30 @@ public class Pack {
 
     public String getOwnerName() {
         return ownerName;
+    }
+
+    public Instant getSubmittedAt() {
+        return submittedAt;
+    }
+
+    public Integer getReviewedVersion() {
+        return reviewedVersion;
+    }
+
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    public String getTermsVersion() {
+        return termsVersion;
+    }
+
+    public Instant getTakenDownAt() {
+        return takenDownAt;
+    }
+
+    public String getTakedownReason() {
+        return takedownReason;
     }
 
     public Instant getUpdatedAt() {

@@ -49,6 +49,11 @@ public class PackService {
     private static final String QUICKTIME_CONTENT_TYPE = "video/quicktime";
     private static final int MAX_TITLE_LENGTH = 60;
     private static final int MAX_CAPTION_LENGTH = 120;
+    /** The community terms a user accepts when submitting a pack. */
+    static final String COMMUNITY_TERMS_VERSION = "2026-12";
+    /** Names that would pose as Hypeman or its staff, checked with spaces and punctuation taken out. */
+    private static final Pattern RESERVED_NAME = Pattern.compile("hypeman|official|admin|support|moderator|staff",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern PRODUCT_ID = Pattern.compile("[A-Za-z0-9-]+(\\.[A-Za-z0-9_-]+)+");
     /** Processing a 10-second clip takes seconds; one PROCESSING this long was lost, e.g. to a restart. */
     private static final Duration STUCK_PROCESSING = Duration.ofMinutes(10);
@@ -280,6 +285,66 @@ public class PackService {
     public record ClipLinks(URI thumbUrl, URI videoUrl) {
     }
 
+    private boolean everyRoleReady(UUID packId) {
+        List<Clip> clips = clipRepository.findByPackIdOrderByRole(packId);
+        return Arrays.stream(ClipRole.values())
+                .allMatch(role -> clips.stream().anyMatch(clip -> clip.getRole() == role && clip.getStatus() == ClipStatus.READY));
+    }
+
+    /** Someone's own packs with their clips, newest first, whatever their status. */
+    @Transactional(readOnly = true)
+    public List<CatalogPack> ownedBy(UUID owner) {
+        return withClips(packRepository.findByOwnerUserIdOrderByCreatedAtDesc(Objects.requireNonNull(owner, "owner")));
+    }
+
+    /** One of someone's own packs with its clips; anyone else's doesn't exist for them. */
+    @Transactional(readOnly = true)
+    public CatalogPack ownPackWithClips(UUID packId, UUID owner) {
+        return withClips(List.of(ownPack(packId, owner))).getFirst();
+    }
+
+    /**
+     * Sends a user's draft (or a rejected pack, fixed) for review. It needs all four clips ready, a name to show as
+     * "by …" that doesn't pose as Hypeman, and the community terms accepted. The name is saved onto the pack now.
+     *
+     * @param ownerName the owner's display name as it is now
+     */
+    @Transactional
+    public Pack submit(UUID packId, UUID owner, String ownerName, boolean termsAccepted) {
+        Pack pack = ownPack(packId, owner);
+        if (Pack.HYPEMAN.equals(owner) || (pack.getStatus() != PackStatus.DRAFT && pack.getStatus() != PackStatus.REJECTED)) {
+            throw new ApplicationException("PACK_NOT_EDITABLE", "This pack is already in review or in the store.");
+        }
+        if (!everyRoleReady(packId)) {
+            throw new ApplicationException("PACK_CLIPS_NOT_READY", "All four clips must be ready before submitting the pack.");
+        }
+        String name = ownerName == null ? "" : ownerName.trim();
+        if (name.isEmpty()) {
+            throw new ApplicationException("NAME_REQUIRED", "Set the name shown on your packs first.");
+        }
+        if (RESERVED_NAME.matcher(name.replaceAll("[^\\p{L}\\p{N}]", "")).find()) {
+            throw new ApplicationException("VALIDATION_FAILED", "That name is kept for Hypeman. Pick another one for your packs.");
+        }
+        if (!termsAccepted) {
+            throw new ApplicationException("VALIDATION_FAILED", "Accept the community terms to submit.");
+        }
+        return pack.submit(name, COMMUNITY_TERMS_VERSION, clock.instant());
+    }
+
+    /**
+     * A user removing their own pack. One nobody can see yet (a draft, in review, or rejected) is deleted; a live one
+     * leaves the store, and people who downloaded it keep it. Removing a pack that's already gone changes nothing.
+     */
+    @Transactional
+    public void removeOwnPack(UUID packId, UUID owner) {
+        Pack pack = ownPack(packId, owner);
+        switch (pack.getStatus()) {
+            case PUBLISHED -> pack.remove();
+            case REMOVED -> { }
+            default -> packRepository.delete(pack);
+        }
+    }
+
     /** A draft goes live once all four clips are ready. IN_REVIEW is allowed too, for creator packs once review exists. */
     @Transactional
     public Pack publish(UUID packId) {
@@ -287,10 +352,7 @@ public class PackService {
         if (pack.getStatus() != PackStatus.DRAFT && pack.getStatus() != PackStatus.IN_REVIEW) {
             throw new ApplicationException("PACK_NOT_EDITABLE", "Only a draft pack can be published.");
         }
-        List<Clip> clips = clipRepository.findByPackIdOrderByRole(packId);
-        boolean everyRoleReady = Arrays.stream(ClipRole.values())
-                .allMatch(role -> clips.stream().anyMatch(clip -> clip.getRole() == role && clip.getStatus() == ClipStatus.READY));
-        if (!everyRoleReady) {
+        if (!everyRoleReady(packId)) {
             throw new ApplicationException("PACK_CLIPS_NOT_READY", "All four clips must be ready before publishing the pack.");
         }
         return pack.publish();
