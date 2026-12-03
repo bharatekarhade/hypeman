@@ -14,6 +14,13 @@ public struct CatalogPack: Codable, Identifiable, Hashable, Sendable {
     public var productId: String? = nil
     /// Goes up whenever the pack's details, lines or clips change, so a phone that has it knows to download it again.
     public var contentVersion: Int? = nil
+    /// Shown as "by …": the maker's name, "Hypeman" for Hypeman's own packs.
+    public var ownerName: String? = nil
+    /// One of Hypeman's own packs (the Featured shelf); false for a community pack someone made.
+    public var featured: Bool? = nil
+
+    /// Hypeman's own, for a server that doesn't say.
+    public var isFeatured: Bool { featured ?? true }
 
     /// The content version, 1 for a server that doesn't send one.
     public var version: Int { contentVersion ?? 1 }
@@ -42,4 +49,24 @@ public struct PreviewClip: Codable, Hashable, Sendable {
     public var thumbUrl: URL?
     /// The clip to watch, or nil when it's kept for buyers: a paid pack previews only its START clip.
     public var videoUrl: URL?
+}
+
+/// Why someone reports a pack; the server's ReportReason.
+public enum ReportReason: String, Codable, CaseIterable, Sendable {
+    case copyright = "COPYRIGHT"
+    case offensive = "OFFENSIVE"
+    case impersonation = "IMPERSONATION"
+    case childSafety = "CHILD_SAFETY"
+    case spam = "SPAM"
+    case other = "OTHER"
+}
+
+/// Someone the user blocked, from `GET /v1/me/blocks`: named, and unblocked, by one of their packs. Their account id
+/// never reaches the phone.
+public struct BlockedPerson: Codable, Hashable, Identifiable, Sendable {
+    public let packId: UUID
+    public let name: String?
+    public let blockedAt: Date
+
+    public var id: UUID { packId }
 }

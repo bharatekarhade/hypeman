@@ -153,6 +153,12 @@ public final class MotivatorLibrary: Sendable {
         "pack:\(packID.uuidString.lowercased())"
     }
 
+    /// The store pack's id back from a motivator id ("pack:<uuid>"), or nil for anything else.
+    public static func packUUID(of motivatorID: String) -> UUID? {
+        guard motivatorID.hasPrefix("pack:") else { return nil }
+        return UUID(uuidString: String(motivatorID.dropFirst("pack:".count)))
+    }
+
     // MARK: Adding and removing
 
     /// Downloads all four videos and the REMINDER and NAG alarms into the library. If anything fails, nothing changes.

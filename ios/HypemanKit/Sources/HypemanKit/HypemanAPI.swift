@@ -13,9 +13,36 @@ public struct HypemanAPI: Sendable {
         self.session = session
     }
 
-    /// Published packs. Public: the store shows them before anyone signs in.
-    public func catalog() async throws -> [CatalogPack] {
-        try await send("GET", "v1/packs")
+    /// Published packs. Public: the store shows them before anyone signs in. Signed in (pass the token), packs from
+    /// people the user blocked are left out.
+    public func catalog(accessToken: String? = nil) async throws -> [CatalogPack] {
+        try await send("GET", "v1/packs", token: accessToken)
+    }
+
+    /// Reports a pack in the store. Works signed out (no token).
+    public func report(_ packID: UUID, reason: ReportReason, note: String?, accessToken: String?) async throws {
+        let _: Empty = try await send("POST", "v1/packs/\(packID.uuidString.lowercased())/report",
+                                      body: ReportBody(reason: reason, note: note), token: accessToken)
+    }
+
+    /// Blocks whoever made the pack: none of their packs show for this user any more.
+    public func block(byPack packID: UUID, accessToken: String) async throws {
+        let _: Empty = try await send("POST", "v1/me/blocks", body: ["packId": packID.uuidString.lowercased()], token: accessToken)
+    }
+
+    public func unblock(byPack packID: UUID, accessToken: String) async throws {
+        let _: Empty = try await send("DELETE", "v1/me/blocks/\(packID.uuidString.lowercased())", token: accessToken)
+    }
+
+    /// The people the user blocked, newest first.
+    public func blocked(accessToken: String) async throws -> [BlockedPerson] {
+        try await send("GET", "v1/me/blocks", token: accessToken)
+    }
+
+    /// Which of these packs (the ones on this phone) were taken down for breaking the rules, to delete them. Public.
+    public func takenDown(_ packIDs: [UUID]) async throws -> [UUID] {
+        let response: TakenDownResponse = try await send("POST", "v1/packs/taken-down", body: ["packIds": packIDs])
+        return response.takenDown
     }
 
     /// A pack in the store before it's used or bought: every clip's still and line, and the clips that can be watched.
@@ -166,6 +193,15 @@ public struct HypemanAPI: Sendable {
 
     private struct MediaResponse: Decodable {
         let clips: [ClipMedia]
+    }
+
+    private struct ReportBody: Encodable {
+        let reason: ReportReason
+        let note: String?
+    }
+
+    private struct TakenDownResponse: Decodable {
+        let takenDown: [UUID]
     }
 
     private struct MediaBody: Encodable {

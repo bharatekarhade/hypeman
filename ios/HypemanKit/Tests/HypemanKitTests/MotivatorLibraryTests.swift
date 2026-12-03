@@ -202,6 +202,24 @@ struct MotivatorLibraryTests {
         #expect(packs.map(\.title) == ["Leg Day"])
         #expect(packs.first?.isExplicit == true)
         #expect(packs.first?.clips.map(\.role) == ClipRole.allCases)
+        #expect(packs.first?.ownerName == "Sam")
+        #expect(packs.first?.isFeatured == false)
+    }
+
+    @Test func aPhoneLearnsWhichOfItsPacksWereTakenDown() async throws {
+        let api = HypemanAPI(baseURL: URL(string: "https://api.test")!, session: session)
+
+        let takenDown = try await api.takenDown([UUID(uuidString: "0199f2a4-6c1e-7d3a-9b2f-3c4d5e6f7a8b")!, UUID()])
+
+        #expect(takenDown == [UUID(uuidString: "0199f2a4-6c1e-7d3a-9b2f-3c4d5e6f7a8b")!])
+    }
+
+    @Test func aStorePacksIdComesBackFromItsVoice() {
+        let pack = UUID()
+
+        #expect(MotivatorLibrary.packUUID(of: MotivatorLibrary.packID(pack)) == pack)
+        #expect(MotivatorLibrary.packUUID(of: "mine:abc") == nil)
+        #expect(MotivatorLibrary.packUUID(of: Motivator.builtInID) == nil)
     }
 
     @Test func aPreviewDecodesWithItsLockedClips() async throws {
@@ -265,6 +283,8 @@ private final class StubServer: URLProtocol {
         let (status, body): (Int, String) = switch url.path() {
         case let path where path.contains("missing"):
             (404, "")
+        case "/v1/packs/taken-down":
+            (200, #"{"takenDown": ["0199f2a4-6c1e-7d3a-9b2f-3c4d5e6f7a8b"]}"#)
         case let path where path.hasSuffix("/preview"):
             (200, #"""
             {"clips": [
@@ -278,7 +298,7 @@ private final class StubServer: URLProtocol {
         case "/v1/packs":
             (200, #"""
             [{"id": "0199f2a4-6c1e-7d3a-9b2f-3c4d5e6f7a8b", "slug": "leg-day", "title": "Leg Day", "description": "Yells",
-              "isExplicit": true, "isFree": true, "clips": [
+              "isExplicit": true, "isFree": true, "ownerName": "Sam", "featured": false, "clips": [
                 {"role": "START", "caption": "Up."}, {"role": "REMINDER", "caption": "Now."},
                 {"role": "NAG", "caption": "Still?"}, {"role": "CONGRATS", "caption": "Yes!"}]}]
             """#)
