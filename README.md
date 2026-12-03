@@ -59,7 +59,9 @@ Everything is under `/v1`. Errors come back as `{code, message, requestId}`.
 | `/admin/**` | admin token | Making, publishing, editing and pulling packs (`PATCH /admin/packs/{id}`, `PATCH /admin/clips/{id}`, `POST /admin/packs/{id}/remove`), download numbers (`GET /admin/packs/downloads`), bans and the audit log. A live pack's new video waits beside the current one until it's processed, then swaps in; each change raises the pack's `contentVersion`, which the app uses to download it again. Community packs: `GET /admin/review` (the queue, oldest first, with clips to watch), `POST /admin/packs/{id}/approve` with the `contentVersion` watched (a pack that changed since is a 409), `/reject` and `/takedown` with a reason (a takedown can add a strike; three stop someone submitting), `GET /admin/reports` (open reports by pack, with whether it's hidden), `POST /admin/packs/{id}/reports/dismiss`, `POST /admin/users/{id}/strike`. `/publish` is for Hypeman's own packs only |
 
 The admin page at `/admin/index.html` drives the pack endpoints from a browser: sign in with the admin token, create a
-pack, upload its four clips, publish it, pull it. Uploads go straight to S3, so the media bucket needs a CORS rule that
+pack, upload its four clips, publish it, pull it. Its **Review** tab lists submitted community packs to watch and
+approve or reject (with a reason the owner sees); **Reports** lists open reports by pack, to dismiss or take down (with
+an optional strike). Community packs are watch-only there: only their owners change them. Uploads go straight to S3, so the media bucket needs a CORS rule that
 allows `PUT` with a `Content-Type` header from the page's address (`http://localhost:8080` locally).
 
 A clip is up to 15 seconds. Picking a video (up to 3 minutes and 150 MB) opens the clip editor: the part to keep, a crop
