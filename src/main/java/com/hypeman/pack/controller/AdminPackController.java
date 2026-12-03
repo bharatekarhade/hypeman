@@ -1,13 +1,10 @@
 package com.hypeman.pack.controller;
 
 import com.hypeman.admin.service.AuditLog;
-import com.hypeman.media.model.VideoEdits;
-import com.hypeman.common.ApplicationException;
 import com.hypeman.pack.model.CatalogPack;
 import com.hypeman.pack.model.Clip;
 import com.hypeman.pack.model.ClipRole;
 import com.hypeman.pack.model.ClipStatus;
-import com.hypeman.pack.model.ClipTrim;
 import com.hypeman.pack.model.ClipUpload;
 import com.hypeman.pack.model.Pack;
 import com.hypeman.pack.model.PackDownloadStats;
@@ -17,7 +14,6 @@ import com.hypeman.pack.service.PackService.ClipLinks;
 import com.hypeman.pack.service.PackService.PackDownloads;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.time.Instant;
@@ -129,33 +125,6 @@ class AdminPackController {
     /** @param productId the App Store product that sells it, set up in App Store Connect; leave it out for a free pack */
     record CreatePackRequest(@NotNull String title, @NotNull @Size(max = 500) String description, boolean isExplicit,
                              @Size(max = 100) String productId) {
-    }
-
-    record EditPackRequest(@NotNull String title, @NotNull @Size(max = 500) String description, boolean isExplicit) {
-    }
-
-    /** The service checks the caption. */
-    record EditClipRequest(String caption) {
-    }
-
-    /**
-     * The service checks the caption, content type and trim, so its error messages match the creator flow's.
-     *
-     * @param trimStartMs with trimEndMs, the part of the video to keep; leave both out for all of it
-     * @param edits       crop, rotation, mirroring, the still and a volume boost; leave out for none
-     */
-    record ClipUploadRequest(@NotNull ClipRole role, String caption, String contentType, @Positive long sizeBytes,
-                             Integer trimStartMs, Integer trimEndMs, VideoEdits edits) {
-
-        ClipTrim trim() {
-            if (trimStartMs == null && trimEndMs == null) {
-                return null;
-            }
-            if (trimStartMs == null || trimEndMs == null) {
-                throw new ApplicationException("VALIDATION_FAILED", "Give both trimStartMs and trimEndMs, or neither.");
-            }
-            return new ClipTrim(trimStartMs, trimEndMs);
-        }
     }
 
     record AdminPackView(UUID id, String slug, String title, String description, boolean isExplicit, boolean isFree,
