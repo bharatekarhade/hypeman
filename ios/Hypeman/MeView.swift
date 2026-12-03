@@ -1,7 +1,7 @@
 import HypemanKit
 import SwiftUI
 
-/// The Me tab: the account and its goal backup, your voices, the apps that lock, and the legal links.
+/// The Me tab: the account and its goal backup, your voices, the packs you made, the apps that lock, and the legal links.
 struct MeView: View {
     @State private var showLock = false
 
@@ -17,6 +17,9 @@ struct MeView: View {
                 SectionLabel("YOUR VOICES")
                     .padding(.top, 16)
                 VoicesSection()
+                SectionLabel("YOUR PACKS")
+                    .padding(.top, 16)
+                MyPacksSection()
                 SectionLabel("HARD MODE")
                     .padding(.top, 16)
                 lockRow
