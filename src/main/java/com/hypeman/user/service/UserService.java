@@ -5,6 +5,7 @@ import com.hypeman.common.Ids;
 import com.hypeman.user.model.IdentityProvider;
 import com.hypeman.user.model.User;
 import com.hypeman.user.model.UserBannedEvent;
+import com.hypeman.user.model.UserDeletingEvent;
 import com.hypeman.user.model.UserIdentity;
 import com.hypeman.user.repository.UserIdentityRepository;
 import com.hypeman.user.repository.UserRepository;
@@ -112,12 +113,14 @@ public class UserService {
     /**
      * Deletes an account straight away: their sign-in with Apple is revoked, then the user row goes, and the database
      * takes their identities, devices, sign-in tokens and purchases with it (ON DELETE CASCADE). They are signed out
-     * everywhere and their Apple or Google account is free to start a new one. If the revocation fails, nothing is deleted.
+     * everywhere and their Apple or Google account is free to start a new one. Their packs come down first: unseen ones are
+     * deleted, public ones taken down, phones included. If the revocation fails, nothing is deleted.
      */
     @Transactional
     public void delete(UUID userId, String appleAuthorizationCode) {
         User user = get(userId);
         revoker.revoke(identities.findByUserIdOrderByProvider(userId), appleAuthorizationCode);
+        events.publishEvent(new UserDeletingEvent(userId));
         users.delete(user);
     }
 

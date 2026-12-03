@@ -26,6 +26,7 @@ import com.hypeman.pack.repository.PackDownloadRepository;
 import com.hypeman.pack.repository.PackReportRepository;
 import com.hypeman.pack.repository.PackRepository;
 import com.hypeman.purchase.service.PurchaseService;
+import com.hypeman.user.model.UserDeletingEvent;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -45,6 +46,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -450,6 +452,36 @@ public class PackService {
         }
         reportRepository.closeOpen(packId, PackReport.Status.ACTIONED);
         return pack.takeDown(reason.trim(), clock.instant());
+    }
+
+    /**
+     * Someone is deleting their account: packs nobody has seen (a draft, rejected or in review) are deleted, and public
+     * ones (live or removed by them) are taken down, so phones that have them delete them too: they carry the person's
+     * voice. Runs in the deleting transaction, before the user row goes and the packs' owner link is cleared.
+     */
+    @EventListener
+    void onUserDeleting(UserDeletingEvent event) {
+        for (Pack pack : packRepository.findByOwnerUserIdOrderByCreatedAtDesc(event.userId())) {
+            switch (pack.getStatus()) {
+                case PUBLISHED, REMOVED -> {
+                    if (pack.getTakenDownAt() == null) {
+                        reportRepository.closeOpen(pack.getId(), PackReport.Status.ACTIONED);
+                        pack.takeDown("Its maker deleted their account.", clock.instant());
+                    }
+                }
+                default -> packRepository.delete(pack);
+            }
+        }
+        packRepository.flush();
+    }
+
+    /** Of these packs, the ones taken down: a phone that has them deletes them. Unknown ids are left out. */
+    @Transactional(readOnly = true)
+    public List<UUID> takenDown(Collection<UUID> packIds) {
+        return packRepository.findAllById(packIds).stream()
+                .filter(pack -> pack.getTakenDownAt() != null)
+                .map(Pack::getId)
+                .toList();
     }
 
     /** Closes a pack's open reports as dismissed: a pack they hid comes back to the store. Returns how many. */
