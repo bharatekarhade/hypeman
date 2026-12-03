@@ -145,6 +145,84 @@ class PackControllerTests {
     }
 
     @Test
+    void threeSignedInPeopleReportingHideACommunityPackButSignedOutReportsDont() throws Exception {
+        Pack pack = communityPack("Sam");
+        Pack hypemans = publishedPack();
+        for (int i = 0; i < 3; i++) {
+            assertThat(report(pack, null, "SPAM")).hasStatus(HttpStatus.ACCEPTED);
+        }
+        assertThat(storeIds()).as("signed-out reports don't hide it").contains(pack.getId().toString());
+
+        String first = bearerOfNewUser();
+        report(pack, first, "OFFENSIVE");
+        report(pack, first, "OFFENSIVE");
+        report(pack, bearerOfNewUser(), "COPYRIGHT");
+        assertThat(storeIds()).as("one person reporting twice counts once").contains(pack.getId().toString());
+
+        report(pack, bearerOfNewUser(), "CHILD_SAFETY");
+        for (int i = 0; i < 3; i++) {
+            report(hypemans, bearerOfNewUser(), "OTHER");
+        }
+
+        assertThat(storeIds()).doesNotContain(pack.getId().toString()).contains(hypemans.getId().toString());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pack_reports WHERE pack_id = ?", Integer.class, pack.getId())).isEqualTo(6);
+    }
+
+    @Test
+    void aReportNeedsAReasonAndAPackInTheStore() throws Exception {
+        Pack live = publishedPack();
+        Pack draft = service.createDefaultPack("Draft " + word(), "Not yet", false);
+
+        assertError(report(live, null, "BORING"), HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED");
+        assertError(mvc.post().uri("/v1/packs/{id}/report", live.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": \"SPAM\", \"note\": \"" + "x".repeat(501) + "\"}").exchange(),
+                HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED");
+        assertError(report(draft, null, "SPAM"), HttpStatus.NOT_FOUND, "PACK_NOT_FOUND");
+    }
+
+    @Test
+    void signedOutReportsOnOnePackAreLimitedEachHour() throws Exception {
+        Pack pack = communityPack("Sam");
+        for (int i = 0; i < 30; i++) {
+            jdbc.update("INSERT INTO pack_reports (id, pack_id, reason) VALUES (?, ?, 'SPAM')", UUID.randomUUID(), pack.getId());
+        }
+
+        assertError(report(pack, null, "SPAM"), HttpStatus.TOO_MANY_REQUESTS, "LIMIT_REACHED");
+        assertThat(report(pack, bearerOfNewUser(), "SPAM")).as("signed in still works").hasStatus(HttpStatus.ACCEPTED);
+    }
+
+    @Test
+    void someoneBlocksAndUnblocksThePersonBehindAPack() throws Exception {
+        Pack pack = communityPack("Troll");
+        String me = bearerOfNewUser();
+
+        assertThat(block(me, pack)).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(block(me, pack)).as("again changes nothing").hasStatus(HttpStatus.NO_CONTENT);
+        MvcTestResult list = mvc.get().uri("/v1/me/blocks").header("Authorization", me).exchange();
+        assertThat(this.<List<String>>read(list, "$[*].name")).containsExactly("Troll");
+        assertThat(this.<List<String>>read(list, "$[*].packId")).containsExactly(pack.getId().toString());
+        assertThat(list.getResponse().getContentAsString()).doesNotContain(pack.getOwnerUserId().toString());
+        assertThat(storeIds(me)).doesNotContain(pack.getId().toString());
+
+        assertThat(mvc.delete().uri("/v1/me/blocks/{id}", pack.getId()).header("Authorization", me).exchange())
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(storeIds(me)).contains(pack.getId().toString());
+    }
+
+    @Test
+    void hypemanAndYourselfCantBeBlocked() throws Exception {
+        Pack hypemans = publishedPack();
+        UUID owner = users.save(new User()).getId();
+        Pack mine = service.createPack(owner, "Mine " + word(), "Mine", false);
+        String ownerBearer = "Bearer " + tokens.signIn(owner, UUID.randomUUID()).accessToken();
+
+        assertError(block(bearerOfNewUser(), hypemans), HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED");
+        assertError(block(ownerBearer, mine), HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED");
+        assertError(mvc.get().uri("/v1/me/blocks").exchange(), HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+    }
+
+    @Test
     void theCatalogLeavesOutStoragePaths() throws Exception {
         publishedPack();
 
@@ -314,6 +392,29 @@ class PackControllerTests {
             await().atMost(Duration.ofSeconds(10)).until(() -> clips.findById(clipId).orElseThrow().getStatus() == ClipStatus.READY);
         }
         return service.publish(pack.getId());
+    }
+
+    private MvcTestResult report(Pack pack, String bearer, String reason) {
+        var request = mvc.post().uri("/v1/packs/{id}/report", pack.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": \"" + reason + "\"}");
+        return (bearer == null ? request : request.header("Authorization", bearer)).exchange();
+    }
+
+    private MvcTestResult block(String bearer, Pack pack) {
+        return mvc.post().uri("/v1/me/blocks").header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"packId\": \"" + pack.getId() + "\"}").exchange();
+    }
+
+    private List<String> storeIds() throws Exception {
+        return read(mvc.get().uri("/v1/packs").exchange(), "$[*].id");
+    }
+
+    private List<String> storeIds(String bearer) throws Exception {
+        return read(mvc.get().uri("/v1/packs").header("Authorization", bearer).exchange(), "$[*].id");
+    }
+
+    private String bearerOfNewUser() {
+        return "Bearer " + tokens.signIn(users.save(new User()).getId(), UUID.randomUUID()).accessToken();
     }
 
     /** A user's pack, submitted under that name and then approved (set live directly until approval exists). */
