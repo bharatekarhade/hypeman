@@ -428,7 +428,31 @@ public class PackService {
     /** Every published pack with its clips. */
     @Transactional(readOnly = true)
     public List<CatalogPack> catalog() {
-        return withClips(published());
+        return catalog(null, null);
+    }
+
+    /** The store's two shelves: Hypeman's own packs, and everyone else's (community packs). */
+    public enum Section {
+        FEATURED, COMMUNITY
+    }
+
+    /**
+     * The store as someone sees it: one section or both, without the packs of people they blocked. Featured packs keep
+     * their featured order; community packs are newest first.
+     *
+     * @param section null for both
+     * @param viewer  the signed-in user, or null
+     */
+    @Transactional(readOnly = true)
+    public List<CatalogPack> catalog(Section section, UUID viewer) {
+        Set<UUID> blocked = viewer == null ? Set.of() : packRepository.blockedBy(viewer);
+        List<Pack> live = published().stream()
+                .filter(pack -> section == null || (section == Section.FEATURED) == Pack.HYPEMAN.equals(pack.getOwnerUserId()))
+                .filter(pack -> !blocked.contains(pack.getOwnerUserId()))
+                .sorted(Comparator.comparing((Pack pack) -> !Pack.HYPEMAN.equals(pack.getOwnerUserId()))
+                        .thenComparing(Pack::getSubmittedAt, Comparator.nullsFirst(Comparator.reverseOrder())))
+                .toList();
+        return withClips(live);
     }
 
     /** The pulled ones among these packs, with their clips: the ones a buyer can no longer find in the store. */

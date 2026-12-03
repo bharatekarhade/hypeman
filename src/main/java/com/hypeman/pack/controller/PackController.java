@@ -1,10 +1,13 @@
 package com.hypeman.pack.controller;
 
 import com.hypeman.auth.service.TokenService;
+import com.hypeman.common.ApplicationException;
 import com.hypeman.pack.model.ClipMedia;
 import com.hypeman.pack.model.ClipPreview;
 import com.hypeman.pack.service.PackService;
+import com.hypeman.pack.service.PackService.Section;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -13,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The store's catalog. Public: the app shows packs before anyone signs in. */
@@ -26,9 +30,25 @@ class PackController {
         this.packs = packs;
     }
 
+    /**
+     * The store. {@code section=featured} for Hypeman's packs, {@code community} for everyone else's, neither for both.
+     * Signed in, packs from people the user blocked are left out.
+     */
     @GetMapping
-    List<PackView> catalog() {
-        return packs.catalog().stream().map(PackView::of).toList();
+    List<PackView> catalog(@RequestParam(required = false) String section, @AuthenticationPrincipal Jwt token) {
+        UUID viewer = token == null ? null : TokenService.userId(token);
+        return packs.catalog(section(section), viewer).stream().map(PackView::of).toList();
+    }
+
+    private static Section section(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Section.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new ApplicationException("VALIDATION_FAILED", "The section is featured or community.");
+        }
     }
 
     /** A pack in the store, before it's used or bought. Public, and not counted as a download. */

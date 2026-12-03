@@ -26,6 +26,10 @@ public interface PackRepository extends JpaRepository<Pack, UUID> {
     /** Someone's own packs, newest first. */
     List<Pack> findByOwnerUserIdOrderByCreatedAtDesc(UUID ownerUserId);
 
+    /** The people someone blocked (the blocks table from V5): their packs don't show for them. */
+    @Query(value = "select blocked_id from blocks where blocker_id = :viewer", nativeQuery = true)
+    Set<UUID> blockedBy(UUID viewer);
+
     /** How many of someone's packs are in these states, for the limits on community packs. */
     long countByOwnerUserIdAndStatusIn(UUID ownerUserId, Collection<PackStatus> statuses);
 

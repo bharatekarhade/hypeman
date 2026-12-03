@@ -37,6 +37,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -71,6 +72,9 @@ class PackControllerTests {
     @Autowired
     TokenService tokens;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
     @MockitoBean
     MediaStorage media;
 
@@ -103,6 +107,41 @@ class PackControllerTests {
         assertThat(this.<List<String>>read(result, pack + ".clips[*].role")).containsExactly("START", "REMINDER", "NAG", "CONGRATS");
         assertThat(this.<List<String>>read(result, pack + ".clips[0].caption")).containsExactly("Line for START");
         assertThat(this.<List<String>>read(result, "$[*].id")).doesNotContain(draft.getId().toString());
+    }
+
+    @Test
+    void theStoreHasFeaturedAndCommunityShelvesWithWhoMadeEachPack() throws Exception {
+        Pack featured = publishedPack();
+        Pack community = communityPack("Sam");
+
+        MvcTestResult all = mvc.get().uri("/v1/packs").exchange();
+        MvcTestResult featuredShelf = mvc.get().uri("/v1/packs?section=featured").exchange();
+        MvcTestResult communityShelf = mvc.get().uri("/v1/packs?section=community").exchange();
+
+        assertThat(this.<List<String>>read(all, "$[?(@.id == '" + community.getId() + "')].ownerName")).containsExactly("Sam");
+        assertThat(this.<List<Boolean>>read(all, "$[?(@.id == '" + community.getId() + "')].featured")).containsExactly(false);
+        assertThat(this.<List<String>>read(all, "$[?(@.id == '" + featured.getId() + "')].ownerName")).containsExactly("Hypeman");
+        assertThat(this.<List<Boolean>>read(all, "$[?(@.id == '" + featured.getId() + "')].featured")).containsExactly(true);
+        assertThat(this.<List<String>>read(featuredShelf, "$[*].id")).contains(featured.getId().toString())
+                .doesNotContain(community.getId().toString());
+        assertThat(this.<List<String>>read(communityShelf, "$[*].id")).contains(community.getId().toString())
+                .doesNotContain(featured.getId().toString());
+        assertThat(this.<List<Boolean>>read(communityShelf, "$[*].featured")).doesNotContain(true);
+        assertError(mvc.get().uri("/v1/packs?section=popular").exchange(), HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED");
+    }
+
+    @Test
+    void someoneDoesntSeePacksFromPeopleTheyBlocked() throws Exception {
+        Pack pack = communityPack("Troll");
+        UUID me = users.save(new User()).getId();
+        String bearer = "Bearer " + tokens.signIn(me, UUID.randomUUID()).accessToken();
+        jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", me, pack.getOwnerUserId());
+
+        MvcTestResult mine = mvc.get().uri("/v1/packs").header("Authorization", bearer).exchange();
+        MvcTestResult anyone = mvc.get().uri("/v1/packs").exchange();
+
+        assertThat(this.<List<String>>read(mine, "$[*].id")).doesNotContain(pack.getId().toString());
+        assertThat(this.<List<String>>read(anyone, "$[*].id")).contains(pack.getId().toString());
     }
 
     @Test
@@ -275,6 +314,20 @@ class PackControllerTests {
             await().atMost(Duration.ofSeconds(10)).until(() -> clips.findById(clipId).orElseThrow().getStatus() == ClipStatus.READY);
         }
         return service.publish(pack.getId());
+    }
+
+    /** A user's pack, submitted under that name and then approved (set live directly until approval exists). */
+    private Pack communityPack(String name) {
+        UUID owner = users.save(new User()).getId();
+        Pack pack = service.createPack(owner, "Community " + word(), "Made by a user", false);
+        for (ClipRole role : ClipRole.values()) {
+            UUID clipId = service.requestClipUpload(pack.getId(), owner, role, "Line for " + role, "video/mp4", 4_200_000).clipId();
+            service.completeClipUpload(clipId, owner);
+            await().atMost(Duration.ofSeconds(10)).until(() -> clips.findById(clipId).orElseThrow().getStatus() == ClipStatus.READY);
+        }
+        service.submit(pack.getId(), owner, name, true);
+        jdbc.update("UPDATE packs SET status = 'PUBLISHED' WHERE id = ?", pack.getId());
+        return service.pack(pack.getId()).pack();
     }
 
     /** As a new signed-in user. */
